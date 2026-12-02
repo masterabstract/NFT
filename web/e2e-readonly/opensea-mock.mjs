@@ -21,5 +21,7 @@ http.createServer((req, res) => {
   }
   if (!/\/api\/v2\/chain\/ethereum\/contract\/0x[0-9a-fA-F]{40}\/nfts$/.test(url.pathname)) { res.writeHead(404); return res.end("{}"); }
   // Liste : SANS rang (cas le plus defavorable), pour tester le chemin "Get NFT".
-  res.end(JSON.stringify({ nfts: Array.from({ length: 12 }, (_, k) => nft(k + 1)) }));
+  // EXTRA_IDS (tests) : numeros supplementaires lointains, ex. "612" (apres une plage brulee).
+  const extra = (process.env.EXTRA_IDS || "").split(",").filter(Boolean).map(Number);
+  res.end(JSON.stringify({ nfts: [...Array.from({ length: 12 }, (_, k) => nft(k + 1)), ...extra.map(nft)] }));
 }).listen(4010);

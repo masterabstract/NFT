@@ -1,6 +1,6 @@
 import { erc721Abi } from "viem";
 import { publicClient, requireCollection, lastReadPath, assertExchangeConsistent } from "@/lib/server/chain";
-import { firstTokenId, isEnumerable } from "@/lib/server/tokens";
+import { firstTokenId, getOwners, isEnumerable } from "@/lib/server/tokens";
 import { storeKind } from "@/lib/server/store";
 import { APP_ENV, CHAIN_ID, EXCHANGE_ADDRESS, OFFICIAL_COLLECTION_MAINNET, READ_ONLY, TRADING_ENABLED } from "@/lib/config";
 import { json, handleError } from "@/lib/server/http";
@@ -35,6 +35,13 @@ export async function GET() {
         // Le contrat d'echange pointe-t-il vers la bonne collection ? (null : pas de contrat)
         consistent: exchange && TRADING_ENABLED ? await assertExchangeConsistent().then(() => true, () => false) : null,
       },
+      // Nombre de dragons existants trouves (proprietaire lu on-chain) et plus grand numero.
+      tokens: await getOwners()
+        .then((m) => {
+          const ids = [...m.entries()].filter(([, o]) => o !== null).map(([id]) => BigInt(id));
+          return { existing: ids.length, highestId: ids.reduce((a, b) => (b > a ? b : a), 0n).toString() };
+        })
+        .catch((e) => ({ error: (e as Error).message.slice(0, 120) })),
       readOnly: READ_ONLY,
       opensea: { enabled: OPENSEA_ENABLED, lastError: openSeaError },
       tradingEnabled: TRADING_ENABLED,

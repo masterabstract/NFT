@@ -100,17 +100,20 @@ export function resolveUri(uri: string | null | undefined): string | null {
 const cap = () => BigInt(process.env.COLLECTION_INDEX_LIMIT ?? "10000");
 
 async function baseCount(collection: Address): Promise<{ count: bigint; probe: boolean }> {
-  if (process.env.COLLECTION_MAX_SUPPLY) return { count: BigInt(process.env.COLLECTION_MAX_SUPPLY), probe: false };
-  try {
-    const supply = (await publicClient.readContract({
+  // COLLECTION_MAX_SUPPLY n'est qu'un MINIMUM : on lit aussi totalSupply() et on sonde au-dela,
+  // car un chiffre trop bas (ex. le nombre de NFT existants au lieu du plus grand numero) cachait
+  // des dragons.
+  const env = /^\d+$/.test(process.env.COLLECTION_MAX_SUPPLY ?? "") ? BigInt(process.env.COLLECTION_MAX_SUPPLY!) : 0n;
+  const supply = (await publicClient
+    .readContract({
       address: collection,
       abi: [{ type: "function", name: "totalSupply", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] }],
       functionName: "totalSupply",
-    })) as bigint;
-    return { count: supply, probe: true };
-  } catch {
-    throw new Error("Cannot determine the collection size: set COLLECTION_MAX_SUPPLY");
-  }
+    })
+    .catch(() => null)) as bigint | null;
+  if (supply === null && env === 0n) throw new Error("Cannot determine the collection size: set COLLECTION_MAX_SUPPLY");
+  const count = supply !== null && supply > env ? supply : env;
+  return { count, probe: true };
 }
 
 const range = (first: bigint, from: bigint, n: bigint) => Array.from({ length: Number(n) }, (_, i) => first + from + BigInt(i));
@@ -130,15 +133,24 @@ export async function getOwners(force = false): Promise<Map<string, Address | nu
   };
   await scan(range(first, 0n, limit));
 
-  // Sondage au-dela de totalSupply() : on s'arrete apres 50 identifiants consecutifs inexistants.
+  // Sondage au-dela de totalSupply() (collections ERC721A ou les brulures font baisser totalSupply,
+  // et les evolutions creent de nouveaux numeros) : arret apres 500 numeros consecutifs inexistants.
   if (probe) {
     let next = limit;
-    while (next < cap()) {
-      const batch = range(first, next, 50n);
-      const res = await scan(batch);
-      next += 50n;
-      if (res.every((r) => r === null)) break;
+    let emptyRun = 0n;
+    while (next < cap() && emptyRun < 500n) {
+      const res = await scan(range(first, next, 100n));
+      next += 100n;
+      emptyRun = res.every((r) => r === null) ? emptyRun + 100n : 0n;
     }
+  }
+
+  // Source complementaire : la liste OpenSea (tous les NFT existants qu'elle connait). Tout numero
+  // absent du parcours est lu on-chain : la blockchain reste la seule source des proprietaires.
+  if (OPENSEA_ENABLED) {
+    const cat = await openSeaCatalog(collection).catch(() => null);
+    const extra = [...(cat?.keys() ?? [])].filter((id) => /^\d+$/.test(id) && !owners.has(id)).map((id) => BigInt(id));
+    for (let i = 0; i < extra.length; i += 500) await scan(extra.slice(i, i + 500));
   }
   ownersCache = { at: Date.now(), owners };
   return owners;
