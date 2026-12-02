@@ -12,7 +12,7 @@ const privyConfig: PrivyClientConfig = {
   appearance: {
     theme: "dark",
     accentColor: "#c8a45e",
-    landingHeader: "Connect to Troc721",
+    landingHeader: "Connect to Pocket Dragons Swap",
     showWalletLoginFirst: true,
     walletList: ["metamask", "detected_ethereum_wallets", "coinbase_wallet", "rainbow", "wallet_connect"],
   },

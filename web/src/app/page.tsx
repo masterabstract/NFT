@@ -54,7 +54,7 @@ export default async function Home() {
           </li>
           <li>
             <p className="font-medium">3. A holder of that species accepts</p>
-            <p className="text-mist">The contract checks the species and swaps the two dragons in one go. A 0.001 ETH fee, nothing more.</p>
+            <p className="text-mist">The contract checks the species and swaps the two dragons in one go. A flat 0.001 ETH fee, plus 1% of any ETH added to the trade.</p>
           </li>
         </ol>
       </section>

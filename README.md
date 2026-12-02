@@ -1,13 +1,13 @@
-# Troc721 : place de troc NFT pour une seule collection Ethereum
+# Pocket Dragons Swap : place de troc NFT pour une seule collection Ethereum
 
-Troc721 permet d'échanger des NFT ERC-721 d'**une seule collection** directement de wallet à wallet, sur **Ethereum uniquement**. Les échanges se font **par espèce** (trait `species` de la collection, 16 espèces pour Pocket Dragons) :
+Pocket Dragons Swap permet d'échanger des NFT ERC-721 d'**une seule collection** directement de wallet à wallet, sur **Ethereum uniquement**. Les échanges se font **par espèce** (trait `species` de la collection, 16 espèces pour Pocket Dragons) :
 
 - l'auteur d'une offre donne **un dragon précis** et demande **n'importe quel dragon d'une autre espèce**, en **1 contre 1**, avec un éventuel complément en ETH, puis **signe** l'offre (gratuit, aucun NFT ne bouge) ;
 - **tout détenteur de l'espèce demandée** peut accepter, en choisissant lequel de ses dragons de cette espèce il donne. Il peut aussi faire une contre-offre, qui n'est alors adressée qu'à l'auteur ;
 - à l'acceptation, le contrat `TrocExchange` vérifie tout, **y compris l'espèce du dragon donné**, et échange les deux dragons et l'ETH **dans une seule transaction**. Si une seule vérification échoue, rien ne se passe ;
 - la **liste officielle des 16 espèces** est enregistrée dans le contrat par l'administrateur (page Admin) : c'est elle qui permet au contrat de vérifier lui-même l'espèce (voir §8) ;
 - il n'y a plus d'échange NFT précis contre NFT précis : uniquement par espèce ;
-- chaque échange réussi prélève **exactement 0,001 ETH**, versé à une trésorerie configurable. Aucun pourcentage ;
+- **commissions**, versées à la trésorerie : **0,001 ETH fixe** par échange réussi, payé par la personne qui accepte, **plus 1 % de l'ETH ajouté** à l'échange s'il y en a, retenu sur l'ETH reçu (exemple : 0,1 ETH demandé, l'auteur touche 0,099 ETH). Ces deux montants sont des constantes du contrat : personne ne peut les modifier après le déploiement ;
 - l'historique est lu **directement sur la blockchain** et chaque transaction peut être vérifiée ;
 - la galerie affiche **une carte par espèce** (pas chaque NFT), et tes dragons sont regroupés par espèce (« You own ×2 ») ; pour proposer, tu choisis une espèce que tu possèdes, puis le dragon précis si tu en as plusieurs ;
 - le **numéro affiché** d'un dragon est son **rang de rareté OpenSea** (par exemple « #1 424 » pour le jeton 137). S'il n'est pas connu, le site affiche « Token 137 » pour ne jamais confondre les deux ;
@@ -17,7 +17,6 @@ Troc721 permet d'échanger des NFT ERC-721 d'**une seule collection** directemen
 **Collection officielle** : `0x49a102A0c04723739F601C158b5d13920aB59D4D` sur Ethereum Mainnet.
 **Sur Mainnet**, le site est en lecture seule tant que les échanges ne sont pas ouverts volontairement (double verrou : `NEXT_PUBLIC_MAINNET_TRADING=true` et l'adresse du contrat déployé). Le porteur du projet a autorisé le déploiement Mainnet le 2 décembre 2026, sans passer par Sepolia : la marche à suivre est au §6 bis.
 
-> Nom « Troc721 » provisoire.
 
 ## Sommaire
 
@@ -54,7 +53,7 @@ Sur Sepolia, aucune transaction n'est simulée. Avant une exécution ou une annu
 
 | Suite | Commande | Résultat |
 |---|---|---|
-| Contrat : unitaires, attaques, espèces, fuzz | `forge test` | 62/62 |
+| Contrat : unitaires, attaques, espèces, commissions, fuzz | `forge test` | 64/64 |
 | Contrat : invariants (milliers d'actions aléatoires) | `forge test` | 3/3 |
 | Site : hash EIP-712, arbres d'espèces, formats ETH, numéro affiché | `npm test` | 13/13 |
 | Intégration : API + vraies transactions locales | `npm run test:integration` | 40/40 |
@@ -222,7 +221,7 @@ Diagnostic à tout moment : http://localhost:3000/api/status (réseau, collectio
 
 ## 6 bis. Déployer sur Mainnet (vraies transactions)
 
-Choix du porteur du projet : **ton wallet personnel est à la fois administrateur et trésorerie**, la commission de 0,001 ETH est payée par la personne qui accepte. Conseil : un wallet **dédié** au site (idéalement sur une clé Ledger ou Trezor), pas celui de tous les jours. L'administration pourra être transférée plus tard à un Safe (`transferOwnership` puis `acceptOwnership`).
+Choix du porteur du projet : **ton wallet personnel est à la fois administrateur et trésorerie**, la commission fixe de 0,001 ETH est payée par la personne qui accepte, et 1 % de l'ETH échangé est retenu sur l'ETH reçu. Conseil : un wallet **dédié** au site (idéalement sur une clé Ledger ou Trezor), pas celui de tous les jours. L'administration pourra être transférée plus tard à un Safe (`transferOwnership` puis `acceptOwnership`).
 
 Ce qui a été répété en local avant (chaîne qui se présente comme Mainnet, vrai script de déploiement) : le script refuse sans confirmation, refuse une autre collection, déploie ; puis enregistrement des espèces, offre, acceptation, commission versée à la trésorerie, historique (`bash web/e2e-mainnet/rehearsal.sh`, puis `npm run test:e2e:mainnet` : 5/5).
 
@@ -314,7 +313,7 @@ La suite remet elle-même la blockchain locale à zéro à chaque lancement.
 **Comment le contrat vérifie l'espèce** : l'espèce est une métadonnée (hors blockchain). Le site lit le trait `species` de chaque dragon (via OpenSea ou `tokenURI`) et construit pour chaque espèce un **arbre de Merkle** de la liste de ses numéros. L'administrateur enregistre les 16 « empreintes » (racines) dans le contrat. Une offre contient l'empreinte de l'espèce demandée, signée par l'auteur. Quand quelqu'un accepte avec son dragon, il fournit une petite preuve que ce numéro figure dans la liste : le contrat la vérifie et refuse toute preuve fausse. Le serveur ne fait que fabriquer les preuves, il ne peut pas tricher. Si l'administrateur retire une espèce, les offres qui la demandent deviennent simplement inexécutables : il ne peut jamais faire recevoir à quelqu'un une autre espèce que celle qu'il a signée.
 
 **Compensation ETH**
-- *Je demande X ETH* : payé par le taker au moment d'accepter (`X + 0,001 ETH`).
+- *Je demande X ETH* : payé par le taker au moment d'accepter (`X + 0,001 ETH`). L'auteur reçoit X moins 1 %.
 - *J'ajoute X ETH* : le maker n'étant pas présent à l'exécution, il dépose X ETH sur le contrat avant de signer. Ce dépôt reste à lui et se retire à tout moment (onglet « Dépôt et sécurité »). Seul l'ETH est déposé, jamais les NFT.
 
 **Contre-offre** : nouvelle offre signée par un détenteur de l'espèce demandée, adressée **uniquement** à l'auteur de l'offre d'origine (préremplie : je donne mon dragon de l'espèce demandée, je demande l'espèce du dragon proposé).

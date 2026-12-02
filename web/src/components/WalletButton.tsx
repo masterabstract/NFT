@@ -113,7 +113,7 @@ function AccountMenu({ address, onDisconnect }: { address: string; onDisconnect:
   const [copied, setCopied] = useState(false);
   return (
     <div className="relative">
-      <button className="rounded-full border border-line bg-ink-2 px-4 py-2.5 text-[15px] font-medium tabular hover:border-mist" onClick={() => setOpen(!open)} aria-expanded={open}>
+      <button className="whitespace-nowrap rounded-full border border-line bg-ink-2 px-3 py-2 text-sm font-medium tabular hover:border-mist sm:px-4 sm:py-2.5 sm:text-[15px]" onClick={() => setOpen(!open)} aria-expanded={open}>
         {shortAddress(address)}
       </button>
       {open && (

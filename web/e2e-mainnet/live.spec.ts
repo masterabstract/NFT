@@ -78,8 +78,9 @@ test("Bob accepte avec un de ses Moss : échange réel, 0,001 ETH à la trésore
   await expect(page.getByText(`Trade completed: you gave ${rank(11)} and received ${rank(1)}.`)).toBeVisible({ timeout: 60_000 });
   expect(await pub.readContract({ address: OFFICIAL, abi: erc721Abi, functionName: "ownerOf", args: [1n] })).toBe(USERS.bob);
   expect(await pub.readContract({ address: OFFICIAL, abi: erc721Abi, functionName: "ownerOf", args: [11n] })).toBe(USERS.alice);
-  expect(await pub.getBalance({ address: USERS.alice as Address })).toBe(aliceBefore + parseEther("0.01"));
-  expect(await pub.readContract({ address: EXCHANGE, abi: trocExchangeAbi, functionName: "accruedFees" })).toBe(feesBefore + FEE);
+  // Alice touche 99 % des 0,01 ETH ; tresorerie : 0,001 ETH fixe + 1 % (0,0001 ETH).
+  expect(await pub.getBalance({ address: USERS.alice as Address })).toBe(aliceBefore + parseEther("0.0099"));
+  expect(await pub.readContract({ address: EXCHANGE, abi: trocExchangeAbi, functionName: "accruedFees" })).toBe(feesBefore + FEE + parseEther("0.0001"));
 });
 
 test("Admin : versement des commissions à la trésorerie, historique on-chain", async ({ as }) => {

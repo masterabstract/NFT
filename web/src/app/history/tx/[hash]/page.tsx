@@ -39,7 +39,11 @@ function TxPage({ params }: { params: Promise<{ hash: string }> }) {
     ...(exec
       ? [
           { ok: data.nftTransfers.length === 2, label: `${data.nftTransfers.length} dragons transferred in the same transaction` },
-          { ok: exec.args.fee === "1000000000000000", label: "Fee collected: exactly 0.001 ETH" },
+          { ok: exec.args.fee === "1000000000000000", label: "Flat fee collected: exactly 0.001 ETH" },
+          {
+            ok: BigInt(exec.args.ethFee as string) === ((BigInt(exec.args.makerEth as string) + BigInt(exec.args.takerEth as string)) * 100n) / 10_000n,
+            label: `ETH fee: exactly 1% of the ETH traded (${formatEth(BigInt(exec.args.ethFee as string), 8)} ETH)`,
+          },
           { ok: BigInt(data.value) === BigInt(exec.args.takerEth as string) + BigInt(exec.args.fee as string), label: "ETH sent = ETH requested + fee" },
         ]
       : []),

@@ -243,9 +243,9 @@ async function main() {
     assert((await ownerOf(13n)) === acc.alice.address, "#13 doit etre a Alice");
     assert((await ownerOf(2n)) === acc.bob.address, "#2 doit etre a Bob");
     const bobAfter = await pub.getBalance({ address: acc.bob.address });
-    assert(bobAfter - bobBefore === parseEther("0.01"), "Bob doit recevoir 0,01 ETH");
+    assert(bobAfter - bobBefore === parseEther("0.0099"), "Bob doit recevoir 0,0099 ETH (0,01 moins 1 %)");
     const fees = await pub.readContract({ address: EXCHANGE, abi: trocExchangeAbi, functionName: "accruedFees" });
-    assert(fees === FEE, `commission ${fees}`);
+    assert(fees === FEE + parseEther("0.0001"), `commission ${fees} (attendu 0,001 + 1 % de 0,01)`);
   });
   await step("Sync : le serveur relit la chaine (executee, tx, dragon recu)", async () => {
     const r = await api<{ offer: StoredOffer }>(`/api/offers/${idCounter}/sync`, {});
@@ -320,7 +320,7 @@ async function main() {
     const rc = await pub.getTransactionReceipt({ hash });
     const gas = rc.gasUsed * rc.effectiveGasPrice;
     const bobAfter = await pub.getBalance({ address: acc.bob.address });
-    assert(bobAfter === bobBefore + parseEther("0.2") - FEE - gas, "solde de Bob incorrect");
+    assert(bobAfter === bobBefore + parseEther("0.198") - FEE - gas, "solde de Bob incorrect (0,2 moins 1 %, moins 0,001)");
     assert((await ownerOf(27n)) === acc.bob.address && (await ownerOf(15n)) === acc.carol.address, "dragons non echanges");
     const d = await pub.readContract({ address: EXCHANGE, abi: trocExchangeAbi, functionName: "deposits", args: [acc.carol.address] });
     assert(d === 0n, "depot de Carol non debite");
@@ -375,7 +375,8 @@ async function main() {
     const before = await pub.getBalance({ address: dep.treasury });
     await tx("bob", { address: EXCHANGE, abi: trocExchangeAbi, functionName: "withdrawFees", chain: foundry, account: acc.bob });
     const after = await pub.getBalance({ address: dep.treasury });
-    assert(after - before === 2n * FEE, `recu ${after - before}`);
+    // 2 echanges : 2 x 0,001 ETH fixes + 1 % de 0,01 + 1 % de 0,2
+    assert(after - before === 2n * FEE + parseEther("0.0001") + parseEther("0.002"), `recu ${after - before}`);
   });
 
   // ---------------------------------------------------------------- Expiration

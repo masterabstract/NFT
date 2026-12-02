@@ -80,6 +80,10 @@ export const WALLETCONNECT_PROJECT_ID = process.env.NEXT_PUBLIC_WALLETCONNECT_PR
 /** Commission fixe, identique a TrocExchange.FEE (verifiee on-chain, ceci n'est qu'un affichage). */
 export const FEE_WEI = 1_000_000_000_000_000n; // 0.001 ETH
 
+/** Commission de 1 % sur l'ETH echange, retenue sur l'ETH recu (identique a TrocExchange.ETH_FEE_BPS). */
+export const ETH_FEE_BPS = 100n;
+export const ethFeeOf = (amount: bigint) => (amount * ETH_FEE_BPS) / 10_000n;
+
 export const MAX_TOKENS_PER_SIDE = 20;
 
 /** La galerie fonctionne des que la collection est connue. */

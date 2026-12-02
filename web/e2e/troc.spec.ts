@@ -159,8 +159,9 @@ test("7-8. N'importe quel détenteur de l'espèce peut accepter ; exécution ato
   expect(await ownerOf(2)).toBe(USERS.carol);
   expect(await ownerOf(29)).toBe(USERS.alice);
   expect(await ownerOf(13)).toBe(USERS.bob);
-  expect(await balance(USERS.alice)).toBe(aliceBefore + parseEther("0.03"));
-  expect((await read("accruedFees")) as bigint).toBe(feesBefore + FEE);
+  // 1 % retenu sur l'ETH recu : Alice touche 0,0297 ETH ; tresorerie : 0,001 + 0,0003 ETH.
+  expect(await balance(USERS.alice)).toBe(aliceBefore + parseEther("0.0297"));
+  expect((await read("accruedFees")) as bigint).toBe(feesBefore + FEE + parseEther("0.0003"));
   await expect(page.getByText("Completed").first()).toBeVisible();
   await expect(page.getByRole("link", { name: "verify on the blockchain" })).toBeVisible();
 
@@ -196,7 +197,7 @@ test("5b. ETH ajouté par l'auteure : dépôt puis versement à qui accepte", as
   await bob.getByRole("button", { name: /Accept the trade/ }).click();
   await expect(bob.getByText("Trade completed: you gave Token 19 and received Token 26.")).toBeVisible({ timeout: 60_000 });
   const gas = await gasPaidSince(USERS.bob, start);
-  expect(await balance(USERS.bob)).toBe(bobBefore + parseEther("0.05") - FEE - gas);
+  expect(await balance(USERS.bob)).toBe(bobBefore + parseEther("0.0495") - FEE - gas);
   expect((await read("deposits", [USERS.carol])) as bigint).toBe(0n);
   expect(await ownerOf(26)).toBe(USERS.bob);
   expect(await ownerOf(19)).toBe(USERS.carol);
@@ -317,13 +318,13 @@ test("10. Historique vérifiable : lu sur la blockchain, chaque transaction cont
   await page.goto("/history");
   await expect(page.getByText(/Source: exchange contract events/)).toBeVisible();
   await expect(page.locator("dd").filter({ hasText: /^3$/ })).toBeVisible(); // 3 echanges realises
-  await expect(page.getByText("0.003 ETH")).toBeVisible(); // 3 x 0,001
+  await expect(page.getByText("0.0039 ETH")).toBeVisible(); // 3 x 0,001 + 1 % de (0,03 + 0,05 + 0,01)
 
   const verifyLinks = page.getByRole("link", { name: "Verify" });
   await expect(verifyLinks).toHaveCount(3);
   await verifyLinks.first().click();
   await expect(page.getByRole("heading", { name: "Transaction verification" })).toBeVisible();
-  await expect(page.getByText("Verified", { exact: true })).toHaveCount(5);
+  await expect(page.getByText("Verified", { exact: true })).toHaveCount(6);
   await expect(page.getByText("Mismatch")).toHaveCount(0);
 
   await page.goto("/history");

@@ -21,6 +21,7 @@ export type ChainEvent =
       makerEth: string;
       takerEth: string;
       fee: string;
+      ethFee: string;
       txHash: Hex;
       blockNumber: string;
       logIndex: number;
@@ -30,7 +31,7 @@ export type ChainEvent =
   | { kind: "cancelledAll"; maker: Address; newNonce: string; txHash: Hex; blockNumber: string; logIndex: number; timestamp: number };
 
 const EVENTS = [
-  parseAbiItem("event OfferExecuted(bytes32 indexed offerHash, address indexed maker, address indexed taker, uint256 makerTokenId, uint256 takerTokenId, bytes32 speciesRoot, uint256 makerEth, uint256 takerEth, uint256 fee)"),
+  parseAbiItem("event OfferExecuted(bytes32 indexed offerHash, address indexed maker, address indexed taker, uint256 makerTokenId, uint256 takerTokenId, bytes32 speciesRoot, uint256 makerEth, uint256 takerEth, uint256 fee, uint256 ethFee)"),
   parseAbiItem("event OfferCancelled(bytes32 indexed offerHash, address indexed maker)"),
   parseAbiItem("event AllOffersCancelled(address indexed maker, uint256 newNonce)"),
 ];
@@ -100,6 +101,7 @@ async function doSync() {
           makerEth: a.makerEth!.toString(),
           takerEth: a.takerEth!.toString(),
           fee: a.fee!.toString(),
+          ethFee: a.ethFee!.toString(),
           ...base,
         });
       } else if (log.eventName === "OfferCancelled") {
@@ -131,7 +133,7 @@ export async function getHistory(filter: { address?: Address; kinds?: ChainEvent
     scannedTo: state.scannedTo?.toString() ?? null,
     totals: {
       executed: executed.length,
-      feesWei: executed.reduce((s, e) => s + BigInt(e.kind === "executed" ? e.fee : "0"), 0n).toString(),
+      feesWei: executed.reduce((s, e) => s + (e.kind === "executed" ? BigInt(e.fee) + BigInt(e.ethFee) : 0n), 0n).toString(),
     },
   };
 }

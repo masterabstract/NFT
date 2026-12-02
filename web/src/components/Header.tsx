@@ -23,10 +23,13 @@ export function Header() {
   const [open, setOpen] = useState(false);
   return (
     <header className="relative z-30 border-b border-line/70">
-      <div className="mx-auto flex max-w-6xl items-center gap-6 px-5 py-4">
-        <Link href="/" className="flex items-center gap-2.5" aria-label="Troc721, home">
+      <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-4 sm:gap-6 sm:px-5">
+        <Link href="/" className="flex shrink-0 items-center gap-2" aria-label="Pocket Dragons Swap, home">
           <Mark />
-          <span className="font-display text-xl font-bold tracking-tight">Troc721</span>
+          <span className="whitespace-nowrap font-display text-base font-bold tracking-tight sm:text-xl">
+            <span className="min-[440px]:hidden" aria-hidden>PD Swap</span>
+            <span className="hidden min-[440px]:inline">Pocket Dragons Swap</span>
+          </span>
         </Link>
         <nav className="hidden flex-1 gap-1 md:flex" aria-label="Main navigation">
           {NAV.map((n) => {

@@ -6,7 +6,7 @@ import { formatDate, formatEth, shortAddress, txUrl, dragonLabel } from "@/lib/f
 import { Empty, Notice } from "./ui";
 
 export type ChainEvent =
-  | { kind: "executed"; offerHash: string; maker: string; taker: string; makerTokenId: string; takerTokenId: string; speciesRoot: string; makerEth: string; takerEth: string; fee: string; txHash: string; blockNumber: string; timestamp: number }
+  | { kind: "executed"; offerHash: string; maker: string; taker: string; makerTokenId: string; takerTokenId: string; speciesRoot: string; makerEth: string; takerEth: string; fee: string; ethFee: string; txHash: string; blockNumber: string; timestamp: number }
   | { kind: "cancelled"; offerHash: string; maker: string; txHash: string; blockNumber: string; timestamp: number }
   | { kind: "cancelledAll"; maker: string; newNonce: string; txHash: string; blockNumber: string; timestamp: number };
 
@@ -58,7 +58,11 @@ export function ChainHistory({ address, kind, me, emptyText }: { address?: strin
                 )}
               </div>
               <span className="text-xs text-mist tabular">block {e.blockNumber}, {formatDate(e.timestamp)}</span>
-              {e.kind === "executed" && <span className="text-xs text-mist tabular">fee {formatEth(BigInt(e.fee))} ETH</span>}
+              {e.kind === "executed" && (
+                <span className="text-xs text-mist tabular">
+                  fee {formatEth(BigInt(e.fee))} ETH{BigInt(e.ethFee) > 0n ? ` + ${formatEth(BigInt(e.ethFee), 8)} ETH (1%)` : ""}
+                </span>
+              )}
               <span className="flex gap-3 text-sm">
                 <Link href={`/history/tx/${e.txHash}`} className="underline underline-offset-2 hover:text-brass">Verify</Link>
                 {ext && <a href={ext} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-brass">Etherscan</a>}

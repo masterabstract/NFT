@@ -1,5 +1,5 @@
 "use client";
-import { TRADING_ENABLED as __TRADING } from "@/lib/config";
+import { TRADING_ENABLED as __TRADING, ethFeeOf } from "@/lib/config";
 import { Empty as __Empty } from "@/components/ui";
 import Link from "next/link";
 import { use, useState } from "react";
@@ -125,8 +125,13 @@ function OfferPage({ params }: { params: Promise<{ id: string }> }) {
           <dl className="space-y-1.5 text-sm">
             {offer.takerEth > 0n && <Row k="ETH requested" v={`${formatEth(offer.takerEth)} ETH`} />}
             {offer.makerEth > 0n && <Row k="ETH added" v={`${formatEth(offer.makerEth)} ETH`} />}
+            {(offer.takerEth > 0n || offer.makerEth > 0n) && (
+              <Row k="1% fee on the ETH" v={`${formatEth(ethFeeOf(offer.takerEth + offer.makerEth), 8)} ETH, kept from the ETH received`} />
+            )}
             <Row k="Flat fee" v={`${formatEth(FEE_WEI)} ETH`} />
             {iAmTaker && <Row k="You will pay" v={`${formatEth(total)} ETH + gas`} strong />}
+            {iAmTaker && offer.makerEth > 0n && <Row k="You will receive" v={`${formatEth(offer.makerEth - ethFeeOf(offer.makerEth), 8)} ETH`} strong />}
+            {iAmMaker && offer.takerEth > 0n && <Row k="You will receive" v={`${formatEth(offer.takerEth - ethFeeOf(offer.takerEth), 8)} ETH`} strong />}
           </dl>
         </Balance>
         {iAmTaker ? (

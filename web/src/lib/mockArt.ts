@@ -73,7 +73,7 @@ export function mockMetadata(id: number, origin: string) {
   const t = mockTraits(id);
   return {
     name: `Test token #${id}`,
-    description: "TEST collection for Troc721 development. No value.",
+    description: "TEST collection for Pocket Dragons Swap development. No value.",
     image: `${origin}/api/mock-image/${id}`,
     attributes: [
       { trait_type: "Species", value: t.espece },

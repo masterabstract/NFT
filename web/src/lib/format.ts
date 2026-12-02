@@ -45,7 +45,11 @@ export function timeLeft(expiry: bigint) {
   const s = Number(expiry) - Math.floor(Date.now() / 1000);
   if (s <= 0) return "expired";
   if (s < 3600) return `${Math.ceil(s / 60)} min`;
-  if (s < 86400) return `${Math.floor(s / 3600)} h`;
+  if (s < 86400) {
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    return m ? `${h} h ${m} min` : `${h} h`;
+  }
   const d = Math.floor(s / 86400);
   return `${d} day${d > 1 ? "s" : ""}`;
 }

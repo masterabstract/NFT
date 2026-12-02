@@ -128,9 +128,9 @@ export type StoredOffer = {
 
 /** Messages a signer (EIP-191) pour les actions hors chaine. Horodates : valables 10 min. */
 export function declineMessage(id: Hex, timestamp: number) {
-  return `Troc721: I decline offer ${id}\nTimestamp: ${timestamp}`;
+  return `Pocket Dragons Swap: I decline offer ${id}\nTimestamp: ${timestamp}`;
 }
 export function adminMessage(action: string, id: string, timestamp: number) {
-  return `Troc721 admin: ${action} ${id}\nTimestamp: ${timestamp}`;
+  return `Pocket Dragons Swap admin: ${action} ${id}\nTimestamp: ${timestamp}`;
 }
 export const SIGNED_ACTION_TTL_SECONDS = 600;

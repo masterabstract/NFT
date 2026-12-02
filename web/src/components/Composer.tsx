@@ -7,7 +7,7 @@ import { useOffer, useSpecies, post, type SpeciesInfo } from "@/lib/api";
 import { TokenCard } from "./TokenCard";
 import { Button, Notice, Empty, NftImage } from "./ui";
 import { GridSkeleton } from "./Gallery";
-import { COLLECTION_ADDRESS, FEE_WEI, TRADING_ENABLED, CHAIN_ID } from "@/lib/config";
+import { COLLECTION_ADDRESS, FEE_WEI, TRADING_ENABLED, CHAIN_ID, ethFeeOf } from "@/lib/config";
 import { dragonLabel, formatEth, parseEthInput, shortAddress } from "@/lib/format";
 import { offerToJson, randomSalt, hashOffer, type Offer, offerFromJson, ZERO_ADDRESS } from "@/lib/offer";
 import { approveExchange, chainTime, depositEth, isApproved, readDeposit, readNonce, signOffer } from "@/lib/actions";
@@ -17,11 +17,19 @@ type EthMode = "none" | "give" | "ask";
 type Step = { label: string; state: "todo" | "doing" | "done" };
 
 const DURATIONS = [
+  { label: "1 hour", s: 3600 },
+  { label: "2 hours", s: 2 * 3600 },
+  { label: "6 hours", s: 6 * 3600 },
+  { label: "12 hours", s: 12 * 3600 },
   { label: "24 hours", s: 86400 },
   { label: "3 days", s: 3 * 86400 },
   { label: "7 days", s: 7 * 86400 },
   { label: "30 days", s: 30 * 86400 },
 ];
+
+const CUSTOM = -1;
+/** Duree personnalisee : en heures entieres, de 1 h a 90 jours (limite du serveur). */
+const MAX_HOURS = 90 * 24;
 
 const idParam = (v: string | null) => (v && /^\d+$/.test(v) ? v : null);
 
@@ -44,7 +52,10 @@ export function Composer() {
   const [wantRoot, setWantRoot] = useState<string | null>(sp.get("species"));
   const [ethMode, setEthMode] = useState<EthMode>("none");
   const [ethInput, setEthInput] = useState("");
-  const [duration, setDuration] = useState(DURATIONS[2].s);
+  const [durationChoice, setDurationChoice] = useState(7 * 86400);
+  const [customHours, setCustomHours] = useState("2");
+  const customOk = /^\d+$/.test(customHours) && Number(customHours) >= 1 && Number(customHours) <= MAX_HOURS;
+  const duration = durationChoice === CUSTOM ? (customOk ? Number(customHours) * 3600 : 0) : durationChoice;
   const [message, setMessage] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [steps, setSteps] = useState<Step[] | null>(null);
@@ -97,6 +108,7 @@ export function Composer() {
   if (wanted && counterTo && wanted.owned === false) problems.push(`${shortAddress(counterTo)} does not own any ${wanted.label}.`);
   if (catalog.data && !catalog.data.complete) problems.push("The species list is still loading.");
   if (ethMode !== "none" && (ethAmount === null || ethAmount === 0n)) problems.push("Enter a valid ETH amount.");
+  if (durationChoice === CUSTOM && !customOk) problems.push(`Enter a duration between 1 and ${MAX_HOURS} hours.`);
 
   async function submit() {
     if (!address || !give || !wanted || !COLLECTION_ADDRESS) return;
@@ -226,10 +238,20 @@ export function Composer() {
 
           <label className="block">
             <span className="text-sm font-medium">Valid for</span>
-            <select value={duration} onChange={(e) => setDuration(Number(e.target.value))} className="mt-2 w-full rounded-xl border border-line bg-ink px-3 py-2 text-sm">
+            <select value={durationChoice} onChange={(e) => setDurationChoice(Number(e.target.value))} className="mt-2 w-full rounded-xl border border-line bg-ink px-3 py-2 text-sm">
               {DURATIONS.map((d) => <option key={d.s} value={d.s}>{d.label}</option>)}
+              <option value={CUSTOM}>Custom duration</option>
             </select>
           </label>
+          {durationChoice === CUSTOM && (
+            <label className="block">
+              <span className="sr-only">Duration in hours</span>
+              <div className="flex items-center rounded-xl border border-line bg-ink px-3 focus-within:border-brass">
+                <input inputMode="numeric" value={customHours} onChange={(e) => setCustomHours(e.target.value.replace(/\D/g, "").slice(0, 4))} className="w-full bg-transparent py-2 text-lg tabular outline-none focus-visible:outline-none" aria-label="Duration in hours" />
+                <span className="text-sm text-mist">hours</span>
+              </div>
+            </label>
+          )}
 
           <label className="block">
             <span className="text-sm font-medium">Message <span className="font-normal text-mist">(optional)</span></span>
@@ -237,7 +259,15 @@ export function Composer() {
           </label>
 
           <div className="border-t border-line pt-3 text-xs leading-relaxed text-mist">
-            Flat fee of <span className="text-porcelain tabular">{formatEth(FEE_WEI)} ETH</span>, paid by whoever accepts. No percentage.
+            Flat fee of <span className="text-porcelain tabular">{formatEth(FEE_WEI)} ETH</span>, paid by whoever accepts.
+            {(makerEth > 0n || takerEth > 0n) && (
+              <>
+                {" "}Plus 1% of the ETH on top, kept from the ETH received:{" "}
+                <span className="text-porcelain tabular">
+                  {takerEth > 0n ? `you receive ${formatEth(takerEth - ethFeeOf(takerEth), 8)} ETH` : `they receive ${formatEth(makerEth - ethFeeOf(makerEth), 8)} ETH`}
+                </span>.
+              </>
+            )}
           </div>
         </Balance>
 
@@ -340,18 +370,20 @@ export function Balance({
 }) {
   const key = `${giveLabel}-${getLabel}-${makerEth}-${takerEth}`;
   const youPay = viewer === "maker" ? makerEth : viewer === "taker" ? takerEth : 0n;
-  const youGet = viewer === "maker" ? takerEth : viewer === "taker" ? makerEth : 0n;
+  // ETH recu : net de la commission de 1 % retenue par le contrat.
+  const gross = viewer === "maker" ? takerEth : viewer === "taker" ? makerEth : 0n;
+  const youGet = gross - ethFeeOf(gross);
   const labels = viewer === "spectator" ? ["offered", "requested"] : ["you give", "you get"];
   return (
     <section aria-label="Trade balance" className="relative rounded-pan border border-brass/30 bg-ink p-4">
       <div key={key} className="settle relative mb-4 flex items-center justify-between gap-2 rounded-xl bg-ink-2 px-4 py-3">
         <div className="min-w-0 text-center">
-          <p className="token-number truncate text-2xl">{giveLabel}</p>
+          <p className="token-number whitespace-nowrap text-lg xl:text-xl">{giveLabel}</p>
           <p className="text-xs text-mist">{labels[0]}</p>
         </div>
         <svg viewBox="0 0 24 24" className="size-6 shrink-0 text-brass" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden><path d="M4 9h14l-3-3M20 15H6l3 3" /></svg>
         <div className="min-w-0 text-center">
-          <p className="truncate font-display text-xl font-semibold text-brass">{getLabel}</p>
+          <p className="break-words font-display text-base font-semibold leading-tight text-brass xl:text-lg">{getLabel}</p>
           <p className="text-xs text-mist">{labels[1]}</p>
         </div>
       </div>
