@@ -1,0 +1,51 @@
+{
+  "name": "web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "abi": "node scripts/export-abi.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:integration": "tsx scripts/integration.ts",
+    "local:up": "node scripts/local-up.mjs",
+    "local:fork": "node scripts/local-up.mjs --fork",
+    "test:e2e": "playwright test",
+    "test:fork": "tsx scripts/fork-test.ts",
+    "test:e2e:readonly": "playwright test -c playwright.readonly.config.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^5.3.0",
+    "@fontsource/ibm-plex-sans": "^5.3.0",
+    "@openzeppelin/merkle-tree": "^1.0.8",
+    "@privy-io/react-auth": "^3.52.1",
+    "@privy-io/wagmi": "^4.0.20",
+    "@supabase/supabase-js": "^2.120.0",
+    "@tanstack/react-query": "^5.108.4",
+    "next": "15.5.29",
+    "react": "~19.1.10",
+    "react-dom": "~19.1.10",
+    "server-only": "^0.0.1",
+    "viem": "^2.58.8",
+    "wagmi": "^2.19.5",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/eslintrc": "^3",
+    "@playwright/test": "^1.65.2",
+    "@tailwindcss/postcss": "^4",
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "15.5.29",
+    "tailwindcss": "^4",
+    "tsx": "^4.23.15",
+    "typescript": "^5",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  }
+}
