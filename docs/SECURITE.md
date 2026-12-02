@@ -1,4 +1,4 @@
-# Modèle de sécurité de Troc721
+# Modèle de sécurité de Pocket Dragons Swap
 
 ## Principe : le contrat est la seule source de vérité
 
@@ -10,8 +10,8 @@ Le site web et la base de données ne servent qu'à **afficher** et à **transpo
 | ERC-721 uniquement | `IERC721.safeTransferFrom` |
 | NFT jamais déposés | Le contrat ne fait que `transferFrom(propriétaire, destinataire)` ; invariant testé : le contrat ne détient jamais de NFT |
 | Atomicité | Une seule transaction EVM : la moindre erreur annule tout (testé) |
-| Commission exacte de 0,001 ETH | `FEE` constante, `msg.value == takerEth + FEE` exigé (pas de surplus), invariant testé |
-| Pas de pourcentage | Aucune autre retenue dans le code |
+| Commission fixe exacte de 0,001 ETH | `FEE` constante, `msg.value == takerEth + FEE` exigé (pas de surplus), invariant testé |
+| Commission de 1 % sur l'ETH échangé | `ETH_FEE_BPS = 100` constante (non modifiable), retenue sur l'ETH reçu, arrondie à l'inférieur (jamais plus de 1 %) ; invariant testé : commissions = 0,001 ETH x échanges + 1 % de l'ETH échangé, rien d'autre |
 | Propriété et autorisations | `ownerOf` + `isApprovedForAll`/`getApproved` vérifiés pour les deux dragons |
 | Espèce du dragon reçu | Racine de Merkle de l'espèce **signée par l'auteur** + `isSpeciesRoot` (liste officielle, owner) + preuve vérifiée par `MerkleProof` (feuille doublement hachée, preuve de 32 éléments maximum). Testé : autre espèce, preuve d'un autre dragon, preuve vide, racine non enregistrée ou retirée, racine modifiée après signature |
 | 1 contre 1 | Un `makerTokenId` et un `takerTokenId`, jamais identiques |
