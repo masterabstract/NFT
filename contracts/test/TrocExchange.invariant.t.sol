@@ -14,6 +14,7 @@ contract Handler is Test {
     address[3] public users;
     uint256 public executed;
     uint256 public ghostDeposits;
+    uint256 public ghostEthFees;
 
     // Deux especes de test : tokenIds impairs et pairs (1..12).
     uint256[] odd;
@@ -92,6 +93,7 @@ contract Handler is Test {
 
         _exec(makerIdx, taker, mId, tId, mEth, tEth);
         executed++;
+        ghostEthFees += (mEth + tEth) / 100;
         ghostDeposits -= mEth;
     }
 
@@ -142,7 +144,8 @@ contract TrocExchangeInvariantTest is Test {
 
     /// @notice Commission = exactement 0,001 ETH par echange reussi.
     function invariant_FeesExactlyFixedPerTrade() public view {
-        assertEq(ex.accruedFees(), handler.executed() * ex.FEE());
+        // 0,001 ETH fixe par echange + exactement 1 % de l'ETH echange, rien d'autre.
+        assertEq(ex.accruedFees(), handler.executed() * ex.FEE() + handler.ghostEthFees());
     }
 
     /// @notice Le contrat ne detient jamais aucun NFT (pas de depot).

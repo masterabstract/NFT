@@ -189,8 +189,9 @@ contract TrocExchangeTest is Test {
         TrocExchange.Offer memory o = _offer(alice, address(0), 1, EMBER, 0, 0.5 ether);
         uint256 aliceBefore = alice.balance;
         _exec(bob, o, _sign(alicePk, o), 6, ember, 0.5 ether + FEE);
-        assertEq(alice.balance, aliceBefore + 0.5 ether);
-        assertEq(ex.accruedFees(), FEE, "commission fixe, pas de pourcentage");
+        // 1 % retenu sur l'ETH recu par Alice : 0,495 ETH ; tresorerie : 0,001 + 0,005 ETH.
+        assertEq(alice.balance, aliceBefore + 0.495 ether);
+        assertEq(ex.accruedFees(), FEE + 0.005 ether);
     }
 
     function test_SwapWithMakerEthFromDeposit() public {
@@ -199,9 +200,11 @@ contract TrocExchangeTest is Test {
         TrocExchange.Offer memory o = _offer(alice, address(0), 1, EMBER, 0.3 ether, 0);
         uint256 bobBefore = bob.balance;
         _exec(bob, o, _sign(alicePk, o), 6, ember, FEE);
-        assertEq(bob.balance, bobBefore + 0.3 ether - FEE);
+        // Bob recoit 99 % des 0,3 ETH (0,297) et paie la commission fixe.
+        assertEq(bob.balance, bobBefore + 0.297 ether - FEE);
         assertEq(ex.deposits(alice), 0.7 ether);
-        assertEq(address(ex).balance, 0.7 ether + FEE);
+        assertEq(ex.accruedFees(), FEE + 0.003 ether);
+        assertEq(address(ex).balance, 0.7 ether + FEE + 0.003 ether);
     }
 
     function test_CounterOfferReservedToOneWallet() public {
@@ -223,7 +226,7 @@ contract TrocExchangeTest is Test {
         bytes memory sig = _sign(alicePk, o);
         bytes32[] memory p = M.proof(ember, 6);
         vm.expectEmit(true, true, true, true);
-        emit TrocExchange.OfferExecuted(ex.hashOffer(o), alice, bob, 1, 6, EMBER, 0, 0, FEE);
+        emit TrocExchange.OfferExecuted(ex.hashOffer(o), alice, bob, 1, 6, EMBER, 0, 0, FEE, 0);
         vm.prank(bob);
         ex.executeOffer{value: FEE}(o, sig, 6, p);
     }
@@ -242,7 +245,7 @@ contract TrocExchangeTest is Test {
         _exec(bob, o, _sign(carolPk, o), 8, frost, 0.1 ether + FEE);
         assertEq(nft.ownerOf(13), bob);
         assertEq(nft.ownerOf(8), address(w));
-        assertEq(address(w).balance, 0.1 ether);
+        assertEq(address(w).balance, 0.099 ether);
     }
 
     function test_WithdrawFeesToTreasury() public {
@@ -775,6 +778,20 @@ contract TrocExchangeTest is Test {
 
     // ------------------------------------------------------------------ fuzz
 
+    function test_EthFeeIsOnePercentRoundedDown() public view {
+        assertEq(ex.ETH_FEE_BPS(), 100);
+        assertEq(ex.ethFeeOf(1 ether), 0.01 ether);
+        assertEq(ex.ethFeeOf(0.05 ether), 0.0005 ether);
+        assertEq(ex.ethFeeOf(99), 0); // arrondi a l'inferieur : jamais plus de 1 %
+        assertEq(ex.ethFeeOf(0), 0);
+    }
+
+    function test_NoEthMeansOnlyFixedFee() public {
+        TrocExchange.Offer memory o = _offer(alice, address(0), 1, EMBER, 0, 0);
+        _exec(bob, o, _sign(alicePk, o), 6, ember, FEE);
+        assertEq(ex.accruedFees(), FEE, "sans ETH echange : seulement 0,001 ETH");
+    }
+
     function testFuzz_FeeIsAlwaysFixed(uint96 takerEth, uint96 makerEth, bool makerPays) public {
         uint256 tEth = makerPays ? 0 : uint256(takerEth) % 5 ether;
         uint256 mEth = makerPays ? uint256(makerEth) % 5 ether : 0;
@@ -786,9 +803,10 @@ contract TrocExchangeTest is Test {
         uint256 bobBefore = bob.balance;
         TrocExchange.Offer memory o = _offer(alice, address(0), 1, EMBER, mEth, tEth);
         _exec(bob, o, _sign(alicePk, o), 6, ember, tEth + FEE);
-        assertEq(ex.accruedFees(), FEE);
-        assertEq(alice.balance, aliceBefore + tEth);
-        assertEq(bob.balance, bobBefore - tEth - FEE + mEth);
+        uint256 ethFee = (tEth + mEth) / 100;
+        assertEq(ex.accruedFees(), FEE + ethFee);
+        assertEq(alice.balance, aliceBefore + tEth - (tEth > 0 ? ethFee : 0));
+        assertEq(bob.balance, bobBefore - tEth - FEE + mEth - (mEth > 0 ? ethFee : 0));
         assertEq(address(ex).balance, ex.deposits(alice) + ex.accruedFees());
     }
 

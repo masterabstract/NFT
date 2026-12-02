@@ -26,8 +26,14 @@ contract TrocExchange is EIP712, ReentrancyGuard, Pausable, Ownable2Step {
     // Constantes
     // ---------------------------------------------------------------------
 
-    /// @notice Commission fixe prelevee sur chaque echange reussi : exactement 0,001 ETH.
+    /// @notice Commission fixe prelevee sur chaque echange reussi : exactement 0,001 ETH (payee par le taker).
     uint256 public constant FEE = 0.001 ether;
+
+    /// @notice Commission proportionnelle sur l'ETH echange : 1 % (100 points de base sur 10 000),
+    ///         RETENUE sur l'ETH recu (le payeur paie le montant de l'offre, le receveur touche 99 %).
+    ///         Constante : personne, pas meme l'owner, ne peut la modifier apres deploiement.
+    uint256 public constant ETH_FEE_BPS = 100;
+    uint256 private constant BPS = 10_000;
 
     /// @notice Profondeur maximale d'une preuve (2^32 NFT : largement suffisant, borne le gas).
     uint256 public constant MAX_PROOF_LENGTH = 32;
@@ -83,7 +89,8 @@ contract TrocExchange is EIP712, ReentrancyGuard, Pausable, Ownable2Step {
         bytes32 speciesRoot,
         uint256 makerEth,
         uint256 takerEth,
-        uint256 fee
+        uint256 fee,
+        uint256 ethFee
     );
     event OfferCancelled(bytes32 indexed offerHash, address indexed maker);
     event AllOffersCancelled(address indexed maker, uint256 newNonce);
@@ -181,24 +188,32 @@ contract TrocExchange is EIP712, ReentrancyGuard, Pausable, Ownable2Step {
         _checkOwnershipAndApproval(offer.makerTokenId, offer.maker);
         _checkOwnershipAndApproval(takerTokenId, taker);
 
+        // Un seul cote porte de l'ETH (BothSidesEth) : 1 % de ce montant, arrondi a l'inferieur.
+        uint256 ethFee = ethFeeOf(offer.makerEth + offer.takerEth);
+
         // ---- Effets (avant toute interaction externe) --------------------------
         isFilled[offerHash] = true;
-        accruedFees += FEE;
+        accruedFees += FEE + ethFee;
         if (offer.makerEth > 0) deposits[offer.maker] = available - offer.makerEth;
 
         // ---- Interactions ---------------------------------------------------------
         COLLECTION.safeTransferFrom(offer.maker, taker, offer.makerTokenId);
         COLLECTION.safeTransferFrom(taker, offer.maker, takerTokenId);
-        if (offer.takerEth > 0) _sendEth(offer.maker, offer.takerEth);
-        if (offer.makerEth > 0) _sendEth(taker, offer.makerEth);
+        if (offer.takerEth > 0) _sendEth(offer.maker, offer.takerEth - ethFee);
+        if (offer.makerEth > 0) _sendEth(taker, offer.makerEth - ethFee);
 
-        _emitExecuted(offerHash, offer, taker, takerTokenId);
+        _emitExecuted(offerHash, offer, taker, takerTokenId, ethFee);
     }
 
-    function _emitExecuted(bytes32 offerHash, Offer calldata offer, address taker, uint256 takerTokenId) private {
+    function _emitExecuted(bytes32 offerHash, Offer calldata offer, address taker, uint256 takerTokenId, uint256 ethFee) private {
         emit OfferExecuted(
-            offerHash, offer.maker, taker, offer.makerTokenId, takerTokenId, offer.speciesRoot, offer.makerEth, offer.takerEth, FEE
+            offerHash, offer.maker, taker, offer.makerTokenId, takerTokenId, offer.speciesRoot, offer.makerEth, offer.takerEth, FEE, ethFee
         );
+    }
+
+    /// @notice Commission de 1 % sur un montant d'ETH echange (arrondie a l'inferieur, au wei pres).
+    function ethFeeOf(uint256 amount) public pure returns (uint256) {
+        return (amount * ETH_FEE_BPS) / BPS;
     }
 
     // ---------------------------------------------------------------------
