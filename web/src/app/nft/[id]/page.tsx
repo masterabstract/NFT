@@ -34,8 +34,7 @@ export default function TokenPage({ params }: { params: Promise<{ id: string }> 
       <div>
         <p className="token-number text-6xl">{dragonLabel(id, token.rank)}</p>
         <p className="mt-1 text-lg text-mist">
-          {label ? `${label}, ` : ""}token {id}
-          {token.rank ? <span className="text-sm">, OpenSea rarity rank {token.rank}</span> : null}
+          {label ?? token.name}
         </p>
         <p className="mt-4 text-sm text-mist">
           Owned by{" "}

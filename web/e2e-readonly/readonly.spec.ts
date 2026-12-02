@@ -22,7 +22,7 @@ test("Bandeau lecture seule et navigation réduite à la galerie", async ({ as }
   await expect(page.getByTestId("env-banner")).toHaveAttribute("data-env", "mainnet-readonly");
   await expect(page.getByTestId("env-banner")).toContainText("view only");
   const nav = page.getByRole("navigation", { name: "Main navigation" });
-  await expect(nav.getByRole("link")).toHaveText(["Gallery"]);
+  await expect(nav.getByRole("link")).toHaveText(["Gallery", "About"]);
   await expect(page.getByText("Trading is not open yet.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Propose a trade" })).toHaveCount(0);
 });
@@ -51,7 +51,7 @@ test("La galerie affiche la collection officielle, lue sur la chaîne", async ({
   // Recherche par numero de jeton
   await page.goto("/");
   await page.getByPlaceholder("Find a dragon by number").fill(first.id);
-  await expect(page.getByRole("link", { name: new RegExp(`token ${first.id}\\b`) }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: new RegExp(`^#${first.id}\\b`) }).first()).toBeVisible();
 });
 
 test("Wallet connecté : ses NFT visibles, aucune signature ni transaction demandée", async ({ as }) => {
@@ -119,18 +119,10 @@ test("Espèces : lues dans le trait « species » d'OpenSea, sans aucun bouton d
   await expect(page.getByRole("link", { name: /Ask for any|Trade this dragon/ })).toHaveCount(0);
 });
 
-test("Numéro affiché : rang de rareté OpenSea (#1 424) à la place du numéro de jeton", async ({ page }) => {
-  const status = await (await page.request.get("/api/status")).json();
-  test.skip(!status.opensea?.enabled, "OPENSEA_API_KEY non configurée");
-  const { tokens } = await (await page.request.get("/api/tokens?ids=1,2")).json();
-  const t = tokens.find((x: { id: string }) => x.id === "1");
-  expect(t.rank).toBeGreaterThan(0);
-  const label = "#" + String(t.rank).replace(/\B(?=(\d{3})+(?!\d))/g, "\u202f");
+test("Numéro affiché : # suivi du numéro de jeton (et non le rang de rareté)", async ({ page }) => {
   await page.goto("/nft/1");
-  await expect(page.locator("p.token-number").first()).toHaveText(label);
-  await expect(page.getByText(`OpenSea rarity rank ${t.rank}`)).toBeVisible();
-  // Recherche par ce numero
+  await expect(page.locator("p.token-number").first()).toHaveText("#1");
   await page.goto("/");
-  await page.getByPlaceholder("Find a dragon by number").fill(String(t.rank));
-  await expect(page.getByRole("link", { name: new RegExp(`token 1\\b`) }).first()).toBeVisible();
+  await page.getByPlaceholder("Find a dragon by number").fill("1");
+  await expect(page.getByRole("link", { name: /^#1\b/ }).first()).toBeVisible();
 });

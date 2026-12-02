@@ -31,7 +31,6 @@ export function TokenCard({
       <Art token={token} />
       <div className={`flex items-baseline justify-between gap-2 ${compact ? "mt-1.5" : "mt-2.5"}`}>
         <span className={`token-number ${compact ? "text-base" : "text-xl"}`}>{dragonLabel(token.id, token.rank)}</span>
-        {!compact && token.rank && <span className="truncate text-xs text-mist">Token {token.id}</span>}
       </div>
     </>
   );

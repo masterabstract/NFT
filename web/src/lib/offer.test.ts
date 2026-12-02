@@ -108,13 +108,11 @@ describe("arbres d'especes (Merkle)", () => {
 });
 
 describe("numero affiche des dragons", () => {
-  it("rang de rarete au format #1 424, numero de jeton sinon", async () => {
+  it("numero de jeton precede d'un diese (#137), jamais le rang de rarete", async () => {
     const { formatRank, dragonLabel } = await import("./format");
-    expect(formatRank(1424)).toBe("#1 424");
-    expect(formatRank(7)).toBe("#7");
-    expect(formatRank(1234567)).toBe("#1 234 567");
-    expect(dragonLabel("137", 1424)).toBe("#1 424");
-    expect(dragonLabel("137", null)).toBe("Token 137");
-    expect(dragonLabel(137n)).toBe("Token 137");
+    expect(formatRank(1424)).toBe("#1\u202f424"); // fonction conservee, plus utilisee a l'affichage
+    expect(dragonLabel("137", 1424)).toBe("#137");
+    expect(dragonLabel("137", null)).toBe("#137");
+    expect(dragonLabel(137n)).toBe("#137");
   });
 });

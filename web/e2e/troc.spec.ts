@@ -18,12 +18,12 @@ const giveCard = (page: Page, id: number) => page.getByRole("radio", { name: `Gi
 async function pickGive(page: Page, id: number) {
   await giveCard(page, id).click();
   const several = page.getByRole("radiogroup", { name: `Your ${speciesOfId(id)} dragons` });
-  if (await several.count()) await several.getByRole("checkbox", { name: `Token ${id}`, exact: true }).click();
+  if (await several.count()) await several.getByRole("checkbox", { name: `#${id}`, exact: true }).click();
   await expectGive(page, id);
 }
 async function expectGive(page: Page, id: number) {
   await expect(giveCard(page, id)).toHaveAttribute("aria-checked", "true");
-  await expect(page.locator('section[aria-label="You give"] header')).toContainText(`Token ${id}`);
+  await expect(page.locator('section[aria-label="You give"] header')).toContainText(`#${id}`);
 }
 const speciesCard = (page: import("@playwright/test").Page, label: string) => page.getByRole("radio", { name: `Species ${label}`, exact: true });
 
@@ -103,7 +103,7 @@ test("2. NFT du wallet : exactement ceux détenus on-chain", async ({ as }) => {
   await expect(page.getByRole("article", { name: "Species Ember" })).toContainText("You own ×1");
   // Recherche par numero
   await page.getByPlaceholder("Find a dragon by number").fill("12");
-  await expect(page.getByRole("link", { name: /Token 12\b/ }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: /#12\b/ }).first()).toBeVisible();
   const status = await (await page.request.get("/api/status")).json();
   expect(status.readPath).toBe("multicall3"); // meme chemin de lecture que Sepolia / Mainnet
 });
@@ -157,11 +157,11 @@ test("7-8. N'importe quel détenteur de l'espèce peut accepter ; exécution ato
   await page.goto(offers.main);
   await connect(page);
   await expect(page.getByText("0.031 ETH + gas")).toBeVisible();
-  await expect(page.getByRole("checkbox", { name: "Token 29" })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("checkbox", { name: "#29" })).toHaveAttribute("aria-checked", "true");
   const aliceBefore = await balance(USERS.alice);
   const feesBefore = (await read("accruedFees")) as bigint;
   await page.getByRole("button", { name: /Accept the trade/ }).click();
-  await expect(page.getByText("Trade completed: you gave Token 29 and received Token 2.")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("Trade completed: you gave #29 and received #2.")).toBeVisible({ timeout: 60_000 });
   const carolTx = (await walletLog(page)).filter((l) => l.method === "eth_sendTransaction").map((l) => String((l.params[0] as { data?: string }).data ?? ""));
   expect(carolTx.some((d) => d.startsWith("0xa22cb465"))).toBe(false); // jamais "tous mes NFT"
 
@@ -204,7 +204,7 @@ test("5b. ETH ajouté par l'auteure : dépôt puis versement à qui accepte", as
   const start = await pub.getBlockNumber();
   const bobBefore = await balance(USERS.bob);
   await bob.getByRole("button", { name: /Accept the trade/ }).click();
-  await expect(bob.getByText("Trade completed: you gave Token 19 and received Token 26.")).toBeVisible({ timeout: 60_000 });
+  await expect(bob.getByText("Trade completed: you gave #19 and received #26.")).toBeVisible({ timeout: 60_000 });
   const gas = await gasPaidSince(USERS.bob, start);
   expect(await balance(USERS.bob)).toBe(bobBefore + parseEther("0.0495") - FEE - gas);
   expect((await read("deposits", [USERS.carol])) as bigint).toBe(0n);
@@ -244,7 +244,7 @@ test("3b. Contre-offre réservée à l'auteur : préremplie, puis acceptée", as
   await expect(alice.getByText("Countered").first()).toBeVisible();
   await alice.goto(offers.counter);
   await alice.getByRole("button", { name: /Accept the trade/ }).click();
-  await expect(alice.getByText("Trade completed: you gave Token 3 and received Token 14.")).toBeVisible({ timeout: 60_000 });
+  await expect(alice.getByText("Trade completed: you gave #3 and received #14.")).toBeVisible({ timeout: 60_000 });
   expect(await ownerOf(14)).toBe(USERS.alice);
   expect(await ownerOf(3)).toBe(USERS.bob);
 });
@@ -380,11 +380,32 @@ test("12. Plusieurs dragons de la même espèce : une seule carte (×2), puis ch
   await giveCard(carol, 35).click();
   const picker = carol.getByRole("radiogroup", { name: "Your Moss dragons" });
   await expect(picker.getByRole("checkbox")).toHaveCount(2);
-  await picker.getByRole("checkbox", { name: "Token 35", exact: true }).click();
+  await picker.getByRole("checkbox", { name: "#35", exact: true }).click();
   await expectGive(carol, 35);
   await speciesCard(carol, "Frost").click();
   await carol.getByRole("button", { name: "Sign and publish the offer" }).click();
   await carol.waitForURL(/\/trades\/0x[0-9a-f]{64}$/, { timeout: 60_000 });
   const sig = (await walletLog(carol)).filter((l) => l.method === "eth_signTypedData_v4").pop();
   expect(String(JSON.parse(sig!.params[1] as string).message.makerTokenId)).toBe("35");
+});
+
+test("13. Page About publique : contrats et espèces lus on-chain ; lien Admin réservé à l'administrateur", async ({ as }) => {
+  const { exchange, collection } = deployment();
+  const bob = await as("bob");
+  await bob.goto("/about");
+  await connect(bob);
+  await expect(bob.getByText(exchange, { exact: true })).toBeVisible();
+  await expect(bob.getByText(collection, { exact: true })).toBeVisible();
+  await expect(bob.getByText(USERS.owner, { exact: true })).toBeVisible(); // administrateur
+  await expect(bob.getByText(deployment().treasury, { exact: true })).toBeVisible(); // tresorerie
+  await expect(bob.getByTestId("public-species-row")).toHaveCount(16);
+  await expect(bob.getByRole("heading", { name: "Why your wallet may show a warning" })).toBeVisible();
+  const nav = bob.getByRole("navigation", { name: "Main navigation" });
+  await expect(nav.getByRole("link", { name: "About" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Admin" })).toHaveCount(0);
+
+  const owner = await as("owner");
+  await owner.goto("/about");
+  await connect(owner);
+  await expect(owner.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Admin" })).toBeVisible();
 });

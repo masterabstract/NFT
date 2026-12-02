@@ -4,7 +4,7 @@
  * officielle : 12 dragons, especes Ember / Frost / Moss / Storm (doublure OpenSea).
  *   Alice #1..#6  : Ember Frost Moss Storm Ember Frost
  *   Bob   #7..#12 : Moss Storm Ember Frost Moss Storm
- * Rang de rarete (doublure) : jeton N -> #(1425 - N).
+ * Numero affiche : # suivi du numero de jeton.
  */
 import { createPublicClient, http, erc721Abi, parseEther, type Address } from "viem";
 import { mainnet } from "viem/chains";
@@ -15,7 +15,7 @@ import { trocExchangeAbi } from "../src/lib/abi/TrocExchange";
 const OFFICIAL = "0x49a102A0c04723739F601C158b5d13920aB59D4D";
 const pub = createPublicClient({ chain: mainnet, transport: http("http://127.0.0.1:8545"), cacheTime: 0 });
 const opts = { chainIdHex: "0x1", rpcChainIdHex: "0x1" };
-const rank = (id: number) => "#" + String(1425 - id).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+const rank = (id: number) => `#${id}`; // numero de jeton affiche
 let EXCHANGE: Address;
 let offerUrl = "";
 
@@ -49,7 +49,7 @@ test("Admin : enregistrement des espèces dans le contrat", async ({ as }) => {
   await expect(page.getByTestId("species-row").filter({ hasText: "Registered" })).toHaveCount(4);
 });
 
-test("Alice propose son #1 424 (Ember) contre n'importe quel Moss, en demandant 0,01 ETH", async ({ as }) => {
+test("Alice propose son #1 (Ember) contre n'importe quel Moss, en demandant 0,01 ETH", async ({ as }) => {
   const page = await as("alice", opts);
   await page.goto("/propose");
   await connect(page);

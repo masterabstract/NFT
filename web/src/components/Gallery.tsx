@@ -125,7 +125,7 @@ function NumberSearch() {
             <li key={t.id}>
               <Link href={`/nft/${t.id}`} className="flex justify-between rounded-lg px-2 py-1.5 hover:bg-ink-2">
                 <span className="token-number">{dragonLabel(t.id, t.rank)}</span>
-                <span className="text-mist">token {t.id}</span>
+                <span className="truncate pl-2 text-mist">{t.name}</span>
               </Link>
             </li>
           ))}

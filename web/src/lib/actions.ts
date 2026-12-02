@@ -54,10 +54,6 @@ export async function isApprovedForAll(owner: Address) {
   return readContract(wagmiConfig, { address: collection, abi: erc721Abi, functionName: "isApprovedForAll", args: [owner, exchange] });
 }
 
-export async function revokeExchange() {
-  const { collection, exchange } = addrs();
-  return send(writeContract(wagmiConfig, { address: collection, abi: erc721Abi, functionName: "setApprovalForAll", args: [exchange, false] }));
-}
 
 export async function readNonce(maker: Address) {
   return readContract(wagmiConfig, { address: addrs().exchange, abi: trocExchangeAbi, functionName: "nonces", args: [maker] });

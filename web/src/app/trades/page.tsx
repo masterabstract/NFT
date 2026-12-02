@@ -11,7 +11,7 @@ import { Button, Empty, Notice } from "@/components/ui";
 import { trocExchangeAbi } from "@/lib/abi/TrocExchange";
 import { EXCHANGE_ADDRESS, TRADING_ENABLED } from "@/lib/config";
 import { formatEth, parseEthInput } from "@/lib/format";
-import { cancelAllOffers, depositEth, revokeExchange, withdrawEth } from "@/lib/actions";
+import { cancelAllOffers, depositEth, withdrawEth } from "@/lib/actions";
 import { explainError } from "@/lib/errors";
 
 const TABS = [
@@ -155,10 +155,6 @@ function Funds() {
         <h2 className="font-display text-lg font-semibold">Security</h2>
         <p className="mt-1 text-sm text-mist">Cancelling all your offers instantly invalidates every signature you have given so far.</p>
         <Button variant="danger" className="mt-4" onClick={() => run("all", cancelAllOffers, "All your offers are cancelled.")} busy={busy === "all"} disabled={!!busy}>Cancel all my offers</Button>
-        <p className="mt-6 text-sm text-mist">
-          The site only asks you to allow one dragon at a time. If you once gave the exchange contract access to all your dragons (older version of the site), you can remove it here.
-        </p>
-        <Button className="mt-3" onClick={() => run("revoke", revokeExchange, "Full approval removed.")} busy={busy === "revoke"} disabled={!!busy}>Remove full approval</Button>
       </section>
       {msg && <div className="md:col-span-2"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
     </div>

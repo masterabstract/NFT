@@ -2,7 +2,7 @@ import "server-only";
 import { erc721Abi, getAddress, type Address } from "viem";
 import { publicClient, readMany, requireCollection } from "./chain";
 import { CHAIN_ID } from "../config";
-import { OPENSEA_ENABLED, cachedRank, openSeaAssetUrl, openSeaCatalog, openSeaRanks } from "./opensea";
+import { OPENSEA_ENABLED, openSeaAssetUrl, openSeaCatalog, openSeaRanks } from "./opensea";
 
 export type Attribute = { trait_type: string; value: string };
 export type TokenInfo = {
@@ -19,7 +19,8 @@ export type TokenInfo = {
 
 /** Rangs de rarete des jetons (OpenSea, Mainnet). Objet simple pour les reponses JSON. */
 export async function ranksFor(ids: string[]): Promise<Record<string, number>> {
-  if (!OPENSEA_ENABLED || !ids.length) return {};
+  // Rang de rarete desactive (numero de jeton affiche a la place) : plus aucun appel "Get NFT".
+  if (process.env.OPENSEA_RANKS !== "true" || !OPENSEA_ENABLED || !ids.length) return {};
   const m = await openSeaRanks(requireCollection(), ids).catch(() => new Map<string, number | null>());
   const out: Record<string, number> = {};
   for (const [id, r] of m) if (r !== null) out[id] = r;
@@ -116,6 +117,9 @@ async function baseCount(collection: Address): Promise<{ count: bigint; probe: b
   return { count, probe: true };
 }
 
+/** Adresses de destruction : personne ne peut en sortir un NFT (Pocket Dragons y a envoye ses NFT brules). */
+const BURN_ADDRESSES = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead"]);
+
 const range = (first: bigint, from: bigint, n: bigint) => Array.from({ length: Number(n) }, (_, i) => first + from + BigInt(i));
 
 export async function getOwners(force = false): Promise<Map<string, Address | null>> {
@@ -128,7 +132,8 @@ export async function getOwners(force = false): Promise<Map<string, Address | nu
 
   const scan = async (ids: bigint[]) => {
     const res = await readMany<Address>(ids.map((id) => ({ address: collection, abi: erc721Abi, functionName: "ownerOf", args: [id] })));
-    ids.forEach((id, i) => owners.set(id.toString(), res[i] ? getAddress(res[i]!) : null));
+    // Un dragon detenu par une adresse "poubelle" (0x...dEaD, adresse zero) est BRULE : il n'existe plus.
+    ids.forEach((id, i) => owners.set(id.toString(), res[i] && !BURN_ADDRESSES.has(res[i]!.toLowerCase()) ? getAddress(res[i]!) : null));
     return res;
   };
   await scan(range(first, 0n, limit));
@@ -322,7 +327,7 @@ export async function queryTokens(
   if (query.q) {
     const q = query.q.replace(/^#/, "").trim();
     // Le numero affiche est le rang de rarete (s'il est connu) ; on cherche aussi par numero de jeton.
-    if (/^\d+$/.test(q)) ids = ids.filter((id) => id.includes(q) || String(cachedRank(id) ?? "").includes(q));
+    if (/^\d+$/.test(q)) ids = ids.filter((id) => id.includes(q));
   }
 
   const hasTraits = query.traits && Object.keys(query.traits).length > 0;

@@ -280,6 +280,9 @@ export function Composer() {
           {catalog.data?.complete && species.length === 0 && (
             <p className="text-sm text-mist">No dragon has a “{trait}” trait yet, so no species can be offered.</p>
           )}
+          {catalog.data?.complete && species.length > 0 && species.every((s) => s.registered === false) && (
+            <Notice tone="warn">The species are not open for trading yet: the administrator must first register the official species list in the contract.</Notice>
+          )}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-3" role="radiogroup" aria-label="Species you want">
             {species.map((s) => (
               <SpeciesCard

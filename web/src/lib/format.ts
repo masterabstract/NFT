@@ -62,9 +62,10 @@ export function formatRank(rank: number) {
 }
 
 /**
- * Libelle d'un dragon : son rang de rarete OpenSea ("#1 424") quand il est connu,
- * sinon son numero de jeton ("Token 137"), pour ne jamais confondre les deux.
+ * Libelle d'un dragon : son numero de jeton precede d'un diese ("#137"), comme sur OpenSea.
+ * (Le rang de rarete n'est plus affiche, a la demande du porteur du projet.)
  */
-export function dragonLabel(id: string | bigint, rank?: number | null) {
-  return rank ? formatRank(rank) : `Token ${id}`;
+export function dragonLabel(id: string | bigint, _rank?: number | null) {
+  void _rank;
+  return `#${id}`;
 }
