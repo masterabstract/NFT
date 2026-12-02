@@ -1,6 +1,6 @@
 "use client";
 import { useAccount, useSwitchChain } from "wagmi";
-import { APP_ENV, CHAIN_ID, COLLECTION_ADDRESS, EXCHANGE_ADDRESS, PRIVY_ENABLED, READ_ONLY } from "@/lib/config";
+import { APP_ENV, CHAIN_ID, COLLECTION_ADDRESS, EXCHANGE_ADDRESS, PRIVY_APP_ID_INVALID, PRIVY_ENABLED, READ_ONLY } from "@/lib/config";
 import { useState } from "react";
 import { explainError } from "@/lib/errors";
 
@@ -34,10 +34,16 @@ export function ConfigNotice() {
           Provisional setup: {missing.join(" and ")} missing. Fill in <code>.env.local</code> (see README).
         </p>
       )}
-      {!PRIVY_ENABLED && (
-        <p data-testid="privy-missing" className="bg-ink-2 px-5 py-1.5 text-center text-xs text-mist">
-          Provisional setup: Privy is not configured (NEXT_PUBLIC_PRIVY_APP_ID), so only browser wallets such as MetaMask can connect.
+      {PRIVY_APP_ID_INVALID ? (
+        <p data-testid="privy-invalid" className="bg-rust/15 px-5 py-1.5 text-center text-xs text-[#e6a092]">
+          The Privy App ID (NEXT_PUBLIC_PRIVY_APP_ID) is not valid, so Privy is turned off and only browser wallets such as MetaMask can connect. Copy the App ID from the Privy dashboard.
         </p>
+      ) : (
+        !PRIVY_ENABLED && (
+          <p data-testid="privy-missing" className="bg-ink-2 px-5 py-1.5 text-center text-xs text-mist">
+            Provisional setup: Privy is not configured (NEXT_PUBLIC_PRIVY_APP_ID), so only browser wallets such as MetaMask can connect.
+          </p>
+        )
       )}
       {isConnected && chainId !== CHAIN_ID && (
         <p role="alert" data-testid="wrong-network" className="bg-rust/20 px-5 py-2 text-center text-sm text-[#f0b3a5]">

@@ -8,7 +8,7 @@ import { trocExchangeAbi } from "../abi/TrocExchange";
 const chain = activeChain();
 export const publicClient = createPublicClient({
   chain,
-  transport: http(process.env.RPC_URL || chain.rpcUrls.default.http[0]),
+  transport: http((process.env.RPC_URL ?? "").trim().replace(/^["']|["']$/g, "").trim() || chain.rpcUrls.default.http[0]),
   cacheTime: 1_000, // numero de bloc rafraichi au plus toutes les secondes (defaut viem : 4 s)
 });
 

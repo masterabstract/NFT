@@ -21,7 +21,8 @@ type ApiNft = {
   traits?: { trait_type: string; value: unknown }[];
 };
 
-const KEY = process.env.OPENSEA_API_KEY ?? "";
+/** Espaces et guillemets colles par erreur retires (cause frequente d'erreur 401). */
+const KEY = (process.env.OPENSEA_API_KEY ?? "").trim().replace(/^["']|["']$/g, "").trim();
 const BASE = (process.env.OPENSEA_API_BASE || "https://api.opensea.io").replace(/\/$/, "");
 const TTL_MS = 60 * 60 * 1000; // catalogue rafraichi au plus une fois par heure
 

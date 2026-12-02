@@ -56,8 +56,17 @@ export const COLLECTION_NAME = process.env.NEXT_PUBLIC_COLLECTION_NAME ?? (READ_
  * Privy : identifiant d'application PUBLIC (gratuit sur https://dashboard.privy.io).
  * Absent = configuration provisoire : seuls les wallets de navigateur (MetaMask) peuvent se connecter.
  */
-export const PRIVY_APP_ID = process.env.NEXT_PUBLIC_PRIVY_APP_ID ?? "";
-export const PRIVY_CLIENT_ID = process.env.NEXT_PUBLIC_PRIVY_CLIENT_ID ?? "";
+/** Nettoie une valeur collee (espaces, guillemets) : erreur de saisie tres frequente. */
+const clean = (v: string | undefined) => (v ?? "").trim().replace(/^["']|["']$/g, "").trim();
+const RAW_PRIVY_APP_ID = clean(process.env.NEXT_PUBLIC_PRIVY_APP_ID);
+/**
+ * Un App ID Privy fait exactement 25 caracteres (regle verifiee dans le code de Privy), lettres minuscules et chiffres (ex. "clpispdty00ycl80fpueukbhl").
+ * Une valeur d'une autre forme (App Secret, Client ID, URL...) ferait planter le site : on la refuse
+ * et le site passe en mode provisoire avec un message, au lieu d'echouer au deploiement.
+ */
+export const PRIVY_APP_ID_INVALID = RAW_PRIVY_APP_ID.length > 0 && !/^[a-z0-9]{25}$/.test(RAW_PRIVY_APP_ID);
+export const PRIVY_APP_ID = PRIVY_APP_ID_INVALID ? "" : RAW_PRIVY_APP_ID;
+export const PRIVY_CLIENT_ID = clean(process.env.NEXT_PUBLIC_PRIVY_CLIENT_ID);
 export const PRIVY_ENABLED = PRIVY_APP_ID.length > 0;
 
 /** Facultatif : projectId WalletConnect propre (https://cloud.reown.com). Sinon Privy utilise le sien. */
