@@ -45,6 +45,14 @@ export default function TokenPage({ params }: { params: Promise<{ id: string }> 
           )}
         </p>
 
+        {token.openseaUrl && (
+          <p className="mt-2 text-sm">
+            <a href={token.openseaUrl} target="_blank" rel="noreferrer" className="text-mist underline underline-offset-2 hover:text-porcelain">
+              View on OpenSea
+            </a>
+          </p>
+        )}
+
         {TRADING_ENABLED && <div className="mt-6">
           {isOwner ? (
             <Link href={`/propose?give=${id}`} className="inline-block rounded-full bg-brass px-6 py-3 font-medium text-ink hover:bg-[#d6b46e]">Offer this NFT in a trade</Link>

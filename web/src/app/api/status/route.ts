@@ -4,6 +4,7 @@ import { firstTokenId, isEnumerable } from "@/lib/server/tokens";
 import { getStore } from "@/lib/server/store";
 import { APP_ENV, CHAIN_ID, EXCHANGE_ADDRESS, OFFICIAL_COLLECTION_MAINNET, READ_ONLY, TRADING_ENABLED } from "@/lib/config";
 import { json, handleError } from "@/lib/server/http";
+import { OPENSEA_ENABLED, openSeaError } from "@/lib/server/opensea";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +31,7 @@ export async function GET() {
       collection: { address: collection, isOfficial: collection.toLowerCase() === OFFICIAL_COLLECTION_MAINNET.toLowerCase(), name, symbol, erc721, enumerable: await isEnumerable(), firstTokenId: (await firstTokenId()).toString() },
       exchange: { address: exchange, deployed: !!exchangeCode && exchangeCode !== "0x" },
       readOnly: READ_ONLY,
+      opensea: { enabled: OPENSEA_ENABLED, lastError: openSeaError },
       tradingEnabled: TRADING_ENABLED,
       readPath: lastReadPath,
       storage: getStore().kind,

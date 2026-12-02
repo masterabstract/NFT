@@ -127,7 +127,9 @@ C'est la façon la plus simple de voir **tes vrais NFT** dans le site. Rien n'es
    Copy-Item .env.mainnet-readonly.example .env.local
    notepad .env.local
    ```
-   Remplace `TA_CLE` dans la ligne `RPC_URL` par ta clé, enregistre et ferme.
+   Remplis au minimum `OPENSEA_API_KEY` (recommandé, gratuit sur https://opensea.io/settings/developer) et `COLLECTION_MAX_SUPPLY`. Chaque variable y est expliquée. Enregistre et ferme.
+
+   **Alchemy n'est pas obligatoire** : `RPC_URL` est préremplie avec un RPC public gratuit sans compte. Alchemy reste plus fiable si le site a beaucoup de visiteurs. Privy ne remplace pas le RPC : il gère la connexion des visiteurs, pas la lecture de la blockchain par le serveur.
 3. Lance le site :
    ```powershell
    npm run build
@@ -261,5 +263,7 @@ La suite remet elle-même la blockchain locale à zéro à chaque lancement.
 - Les NFT demandés doivent appartenir à un seul détenteur.
 - Lecture des propriétaires : jusqu'à 10 000 NFT par défaut, plus rapide si la collection est ERC721Enumerable. Au-delà, brancher un indexeur.
 - Limitation de débit en mémoire : suffisante pour une instance, pas pour plusieurs.
+
+Les **NFT sont affichés depuis OpenSea** (noms, images, attributs) quand `OPENSEA_API_KEY` est définie, sur Mainnet. Les **propriétaires restent lus sur la blockchain**, par sécurité. Chaque fiche NFT a un lien « View on OpenSea ».
 
 Voir aussi `docs/AUDIT.md` (audit technique complet), `docs/SECURITE.md` et `docs/VERIFICATION.md`.

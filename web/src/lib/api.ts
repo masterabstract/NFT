@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { StoredOffer } from "./offer";
 
 export type Attribute = { trait_type: string; value: string };
-export type Token = { id: string; owner: `0x${string}` | null; name: string; image: string | null; attributes: Attribute[] };
+export type Token = { id: string; owner: `0x${string}` | null; name: string; image: string | null; attributes: Attribute[]; openseaUrl?: string | null };
 
 async function get<T>(url: string): Promise<T> {
   const r = await fetch(url, { cache: "no-store" });

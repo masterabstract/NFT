@@ -2,6 +2,7 @@ import "server-only";
 import { erc721Abi, getAddress, type Address } from "viem";
 import { publicClient, readMany, requireCollection } from "./chain";
 import { CHAIN_ID } from "../config";
+import { OPENSEA_ENABLED, openSeaAssetUrl, openSeaCatalog } from "./opensea";
 
 export type Attribute = { trait_type: string; value: string };
 export type TokenInfo = {
@@ -10,6 +11,8 @@ export type TokenInfo = {
   name: string;
   image: string | null;
   attributes: Attribute[];
+  /** Lien OpenSea (Mainnet uniquement). */
+  openseaUrl: string | null;
 };
 
 const IPFS_GATEWAY = process.env.IPFS_GATEWAY || "https://ipfs.io/ipfs/";
@@ -195,8 +198,20 @@ function cleanAttributes(raw: unknown): Attribute[] {
     .slice(0, 50);
 }
 
+/** Remplit le cache depuis le catalogue OpenSea (prioritaire, rafraichi chaque heure). */
+async function fillFromOpenSea(ids: string[] | null) {
+  if (!OPENSEA_ENABLED) return;
+  const cat = await openSeaCatalog(requireCollection());
+  if (!cat) return;
+  for (const [id, m] of cat) {
+    if (ids && !ids.includes(id)) continue;
+    metaCache.set(id, { name: m.name, image: m.image, attributes: m.attributes });
+  }
+}
+
 export async function getMetadata(ids: string[]) {
   const collection = requireCollection();
+  await fillFromOpenSea(ids.length > 500 ? null : ids);
   const missing = ids.filter((id) => !metaCache.has(id));
   if (missing.length) {
     const uris = await readMany<string>(
@@ -231,7 +246,10 @@ function warmAll(ids: string[]) {
   const todo = ids.filter((id) => !metaCache.has(id));
   if (!todo.length) return;
   warming = (async () => {
-    for (let i = 0; i < todo.length; i += 100) await getMetadata(todo.slice(i, i + 100)).catch(() => null);
+    // OpenSea d'abord (quelques requetes pour toute la collection), puis tokenURI pour le reste.
+    await fillFromOpenSea(null).catch(() => null);
+    const rest = todo.filter((id) => !metaCache.has(id));
+    for (let i = 0; i < rest.length; i += 100) await getMetadata(rest.slice(i, i + 100)).catch(() => null);
   })().finally(() => {
     warming = null;
   });
@@ -290,7 +308,12 @@ export async function queryTokens(
     traits,
     metaIndexed,
     metaTotal: allIds.length,
-    tokens: page.map((id) => ({ id, owner: owners.get(id) ?? null, ...pageMeta.get(id)! })),
+    tokens: page.map((id) => ({
+      id,
+      owner: owners.get(id) ?? null,
+      ...pageMeta.get(id)!,
+      openseaUrl: CHAIN_ID === 1 ? openSeaAssetUrl(requireCollection(), id) : null,
+    })),
   };
 }
 

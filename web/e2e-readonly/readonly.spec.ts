@@ -81,3 +81,25 @@ test("L'API refuse toute opération d'échange", async ({ page }) => {
   const reset = await page.request.post("/api/dev/reset");
   expect(reset.status()).toBe(404);
 });
+
+test("OpenSea : noms, images et attributs affichés depuis OpenSea, propriétaires depuis la chaîne", async ({ page }) => {
+  const status = await (await page.request.get("/api/status")).json();
+  test.skip(!status.opensea?.enabled, "OPENSEA_API_KEY non configurée");
+  const { tokens, metaIndexed, metaTotal } = await (await page.request.get("/api/tokens?limit=200")).json();
+  expect(metaIndexed).toBe(metaTotal); // tout le catalogue est charge
+  for (const t of tokens) {
+    expect(t.image, `image de #${t.id}`).toMatch(/^https:\/\//);
+    expect(t.attributes.length, `attributs de #${t.id}`).toBeGreaterThan(0);
+    expect(t.openseaUrl).toBe(`https://opensea.io/assets/ethereum/${OFFICIAL}/${t.id}`);
+    const owner = await pub.readContract({ address: OFFICIAL, abi: erc721Abi, functionName: "ownerOf", args: [BigInt(t.id)] });
+    expect(t.owner, `proprietaire de #${t.id} lu on-chain`).toBe(owner);
+  }
+  // Filtre par attribut alimente par OpenSea
+  const trait = tokens[0].attributes[0];
+  const filtered = await (await page.request.get(`/api/tokens?trait.${encodeURIComponent(trait.trait_type)}=${encodeURIComponent(trait.value)}`)).json();
+  expect(filtered.total).toBeGreaterThan(0);
+  expect(filtered.tokens.every((t: { attributes: { trait_type: string; value: string }[] }) => t.attributes.some((a) => a.trait_type === trait.trait_type && a.value === trait.value))).toBe(true);
+  // Lien sur la fiche
+  await page.goto(`/nft/${tokens[0].id}`);
+  await expect(page.getByRole("link", { name: "View on OpenSea" })).toHaveAttribute("href", tokens[0].openseaUrl);
+});
