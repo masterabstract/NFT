@@ -1,6 +1,6 @@
 import { isAddress, getAddress } from "viem";
 import { queryTokens } from "@/lib/server/tokens";
-import { json, handleError } from "@/lib/server/http";
+import { json, handleError, rateLimit } from "@/lib/server/http";
 
 export const dynamic = "force-dynamic";
 
@@ -10,6 +10,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(req: Request) {
   try {
+    rateLimit(req, 240);
     const url = new URL(req.url);
     const owner = url.searchParams.get("owner");
     const ids = url.searchParams.get("ids");

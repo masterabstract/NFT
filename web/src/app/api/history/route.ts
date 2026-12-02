@@ -1,6 +1,7 @@
 import { getAddress, isAddress } from "viem";
 import { getHistory, type ChainEvent } from "@/lib/server/history";
 import { json, handleError } from "@/lib/server/http";
+import { ranksFor } from "@/lib/server/tokens";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,8 @@ export async function GET(req: Request) {
       tokenId: tokenId && /^\d+$/.test(tokenId) ? tokenId : undefined,
       limit: Math.min(Number(url.searchParams.get("limit") ?? 200) || 200, 500),
     });
-    return json({ source: "blockchain", ...res });
+    const ids = res.events.flatMap((e) => (e.kind === "executed" ? [e.makerTokenId, e.takerTokenId] : [])).slice(0, 100);
+    return json({ source: "blockchain", ...res, ranks: await ranksFor(ids) });
   } catch (e) {
     return handleError(e);
   }

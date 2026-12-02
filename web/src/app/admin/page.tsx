@@ -194,7 +194,7 @@ function AdminPage() {
             <tbody>
               {stats.data?.recent.map((o) => (
                 <tr key={o.id} className="border-b border-line/60">
-                  <td className="py-2.5"><a href={`/trades/${o.id}`} className="token-number hover:text-brass">#{o.offer.makerTokenId} for any {o.speciesLabel ?? "species"}</a></td>
+                  <td className="py-2.5"><a href={`/trades/${o.id}`} className="token-number hover:text-brass">Token {o.offer.makerTokenId} for any {o.speciesLabel ?? "species"}</a></td>
                   <td className="py-2.5 text-mist">{shortAddress(o.offer.maker)}</td>
                   <td className="py-2.5"><StatusPill status={o.status} label={STATUS_LABEL[o.status]} /></td>
                   <td className="py-2.5">

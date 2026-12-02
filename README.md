@@ -9,6 +9,8 @@ Troc721 permet d'échanger des NFT ERC-721 d'**une seule collection** directemen
 - il n'y a plus d'échange NFT précis contre NFT précis : uniquement par espèce ;
 - chaque échange réussi prélève **exactement 0,001 ETH**, versé à une trésorerie configurable. Aucun pourcentage ;
 - l'historique est lu **directement sur la blockchain** et chaque transaction peut être vérifiée ;
+- la galerie affiche **une carte par espèce** (pas chaque NFT), et tes dragons sont regroupés par espèce (« You own ×2 ») ; pour proposer, tu choisis une espèce que tu possèdes, puis le dragon précis si tu en as plusieurs ;
+- le **numéro affiché** d'un dragon est son **rang de rareté OpenSea** (par exemple « #1 424 » pour le jeton 137). S'il n'est pas connu, le site affiche « Token 137 » pour ne jamais confondre les deux ;
 - **l'interface du site est en anglais** (ce guide reste en français) ;
 - **connexion avec Privy** : MetaMask et autres wallets, WalletConnect, ou e-mail avec wallet intégré.
 
@@ -53,10 +55,10 @@ Sur Sepolia, aucune transaction n'est simulée. Avant une exécution ou une annu
 |---|---|---|
 | Contrat : unitaires, attaques, espèces, fuzz | `forge test` | 62/62 |
 | Contrat : invariants (milliers d'actions aléatoires) | `forge test` | 3/3 |
-| Site : hash EIP-712, arbres d'espèces, formats ETH | `npm test` | 12/12 |
+| Site : hash EIP-712, arbres d'espèces, formats ETH, numéro affiché | `npm test` | 13/13 |
 | Intégration : API + vraies transactions locales | `npm run test:integration` | 40/40 |
-| **Navigateur de bout en bout** | `npm run test:e2e` | 13/13 |
-| Mode Mainnet lecture seule (chaîne locale qui se présente comme Mainnet, doublure OpenSea avec trait `species`) | `npm run test:e2e:readonly` | 7/7 |
+| **Navigateur de bout en bout** | `npm run test:e2e` | 14/14 |
+| Mode Mainnet lecture seule (chaîne locale qui se présente comme Mainnet, doublure OpenSea avec trait `species` et rang de rareté) | `bash e2e-readonly/fake-mainnet.sh`, puis `npm run test:e2e:readonly` | 8/8 |
 | Copie de Mainnet | `npm run test:fork` | **non relancé** après le passage aux espèces (compile, mais pas exécuté) |
 
 La correspondance précise entre les 10 priorités et les tests est dans **`docs/VERIFICATION.md`**.
@@ -65,6 +67,7 @@ La correspondance précise entre les 10 priorités et les tests est dans **`docs
 - la **vraie collection officielle** sur une copie de Mainnet (§5) : je ne peux pas joindre Mainnet depuis mon environnement ;
 - l'extension **MetaMask réelle** et **WalletConnect** sur téléphone. Les tests navigateur utilisent un wallet de test qui se comporte comme MetaMask (détection EIP-6963, connexion, changement de réseau, signatures réelles) ;
 - **Supabase** (le code est prêt, y compris la recherche « offres que je peux accepter » ; le stockage testé est le fichier local) ;
+- les **vrais rangs de rareté** : je n'ai pas pu vérifier sur OpenSea que « #1 424 » est bien le rang (le site d'OpenSea m'est inaccessible). Vérifie sur ton site que le jeton 137 affiche bien #1 424 ;
 - les **vraies espèces de Pocket Dragons** : testées avec une doublure d'OpenSea. Vérifie sur ton site que la page Admin affiche bien 16 espèces et que leurs effectifs sont justes ;
 - le **déploiement Sepolia** réel (§6).
 

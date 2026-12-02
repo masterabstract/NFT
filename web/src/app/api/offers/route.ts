@@ -1,6 +1,7 @@
 import { getAddress, isAddress } from "viem";
 import { ownedRoots } from "@/lib/server/species";
 import { getStore } from "@/lib/server/store";
+import { ranksFor } from "@/lib/server/tokens";
 import { refreshStatus, validateNewOffer } from "@/lib/server/offers";
 import { json, handleError, rateLimit, readJson } from "@/lib/server/http";
 import type { OfferStatus } from "@/lib/offer";
@@ -10,8 +11,11 @@ export const dynamic = "force-dynamic";
 const STATUSES: OfferStatus[] = ["active", "executed", "cancelled", "declined", "expired", "countered"];
 
 /** GET /api/offers?address=0x..&role=maker|taker|any&status=active,executed&tokenId=12&species=0x.. */
+export const maxDuration = 60;
+
 export async function GET(req: Request) {
   try {
+    rateLimit(req, 120);
     const url = new URL(req.url);
     const address = url.searchParams.get("address");
     const role = url.searchParams.get("role");
@@ -35,7 +39,8 @@ export async function GET(req: Request) {
       list.map((o, i) => (i < 50 && (o.status === "active" || o.status === "countered") ? refreshStatus(o).catch(() => o) : o)),
     );
     const filtered = status ? fresh.filter((o) => status.split(",").includes(o.status)) : fresh;
-    return json({ offers: filtered });
+    const ids = filtered.flatMap((o) => [o.offer.makerTokenId, ...(o.filledTokenId ? [o.filledTokenId] : [])]);
+    return json({ offers: filtered, ranks: await ranksFor(ids) });
   } catch (e) {
     return handleError(e);
   }

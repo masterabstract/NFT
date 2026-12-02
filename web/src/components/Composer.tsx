@@ -3,14 +3,14 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAccount } from "wagmi";
 import { WalletButton } from "@/components/WalletButton";
-import { useOffer, useSpecies, useTokens, post, speciesOfToken, type SpeciesInfo } from "@/lib/api";
+import { useOffer, useSpecies, post, type SpeciesInfo } from "@/lib/api";
 import { TokenCard } from "./TokenCard";
-import { Button, Notice, Empty } from "./ui";
+import { Button, Notice, Empty, NftImage } from "./ui";
 import { GridSkeleton } from "./Gallery";
 import { COLLECTION_ADDRESS, FEE_WEI, TRADING_ENABLED, CHAIN_ID } from "@/lib/config";
-import { formatEth, parseEthInput, shortAddress } from "@/lib/format";
+import { dragonLabel, formatEth, parseEthInput, shortAddress } from "@/lib/format";
 import { offerToJson, randomSalt, hashOffer, type Offer, offerFromJson, ZERO_ADDRESS } from "@/lib/offer";
-import { approveExchange, depositEth, isApproved, readDeposit, readNonce, signOffer } from "@/lib/actions";
+import { approveExchange, chainTime, depositEth, isApproved, readDeposit, readNonce, signOffer } from "@/lib/actions";
 import { explainError } from "@/lib/errors";
 
 type EthMode = "none" | "give" | "ask";
@@ -40,6 +40,7 @@ export function Composer() {
   const counterTo = parentOffer ? parentOffer.maker : null;
 
   const [give, setGive] = useState<string | null>(idParam(sp.get("give")));
+  const [giveRoot, setGiveRoot] = useState<string | null>(sp.get("giveSpecies"));
   const [wantRoot, setWantRoot] = useState<string | null>(sp.get("species"));
   const [ethMode, setEthMode] = useState<EthMode>("none");
   const [ethInput, setEthInput] = useState("");
@@ -49,14 +50,24 @@ export function Composer() {
   const [steps, setSteps] = useState<Step[] | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const mine = useTokens({ owner: address, limit: 200 }, !!address && TRADING_ENABLED);
+  // Mes dragons, regroupes par espece (lus on-chain).
+  const mineCat = useSpecies(address, !!address && TRADING_ENABLED);
+  const mySpecies = useMemo(() => (mineCat.data?.species ?? []).filter((s) => (s.mine?.length ?? 0) > 0), [mineCat.data]);
   // Contre-offre : on ne propose que les especes que l'auteur d'origine possede vraiment.
   const catalog = useSpecies(counterTo ?? undefined, TRADING_ENABLED);
   const trait = catalog.data?.trait ?? "species";
   const species = useMemo(() => catalog.data?.species ?? [], [catalog.data]);
   const wanted = species.find((s) => s.root === wantRoot || s.label.toLowerCase() === wantRoot?.toLowerCase()) ?? null;
-  const giveToken = mine.data?.tokens.find((t) => t.id === give);
-  const giveSpecies = speciesOfToken(giveToken, trait);
+  const giveGroup = mySpecies.find((s) => s.root === giveRoot) ?? mySpecies.find((s) => s.mine!.some((d) => d.id === give)) ?? null;
+  const giveDragon = giveGroup?.mine?.find((d) => d.id === give) ?? null;
+  const giveSpecies = giveGroup?.label ?? null;
+
+  // Espece choisie (ou dragon venant de l'URL) : on selectionne un dragon precis de cette espece.
+  useEffect(() => {
+    if (!giveGroup) return;
+    if (giveRoot !== giveGroup.root) setGiveRoot(giveGroup.root);
+    if (!giveGroup.mine!.some((d) => d.id === give)) setGive(giveGroup.mine![0].id);
+  }, [giveGroup, giveRoot, give]);
 
   // Lien depuis la galerie avec ?species=Ember : on convertit le nom en racine.
   useEffect(() => {
@@ -65,25 +76,22 @@ export function Composer() {
 
   // Contre-offre : je donne un dragon de l'espece demandee, je demande l'espece du dragon propose.
   useEffect(() => {
-    if (!parentOffer || !parent.data || !mine.data || !catalog.data) return;
-    const pRoot = parentOffer.speciesRoot.toLowerCase();
-    const pLabel = parent.data.offer.speciesLabel;
-    const myMatch = mine.data.tokens.find((t) => speciesOfToken(t, trait)?.toLowerCase() === pLabel?.toLowerCase());
-    if (!give && myMatch) setGive(myMatch.id);
+    if (!parentOffer || !parent.data || !mineCat.data || !catalog.data) return;
+    const myMatch = mySpecies.find((s) => s.root === parentOffer.speciesRoot.toLowerCase());
+    if (!give && myMatch) setGiveRoot(myMatch.root);
     const back = species.find((s) => s.label === parent.data!.offer.makerSpecies);
     if (!wantRoot && back) setWantRoot(back.root);
     if (parentOffer.makerEth > 0n) { setEthMode("ask"); setEthInput(formatEth(parentOffer.makerEth, 18)); }
     else if (parentOffer.takerEth > 0n) { setEthMode("give"); setEthInput(formatEth(parentOffer.takerEth, 18)); }
-    void pRoot;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [parent.data?.offer.id, !!mine.data, !!catalog.data]);
+  }, [parent.data?.offer.id, !!mineCat.data, !!catalog.data]);
 
   const ethAmount = parseEthInput(ethInput);
   const makerEth = ethMode === "give" && ethAmount ? ethAmount : 0n;
   const takerEth = ethMode === "ask" && ethAmount ? ethAmount : 0n;
 
   const problems: string[] = [];
-  if (!give) problems.push("Pick the dragon you give.");
+  if (!give || !giveDragon) problems.push("Pick the species you give.");
   if (!wanted) problems.push("Pick the species you want.");
   if (wanted && wanted.registered === false) problems.push(`${wanted.label} is not open for trading yet.`);
   if (wanted && counterTo && wanted.owned === false) problems.push(`${shortAddress(counterTo)} does not own any ${wanted.label}.`);
@@ -128,7 +136,7 @@ export function Composer() {
         speciesRoot: wanted.root,
         makerEth,
         takerEth,
-        expiry: BigInt(Math.floor(Date.now() / 1000) + duration),
+        expiry: (await chainTime()) + BigInt(duration),
         nonce: await readNonce(address),
         salt: randomSalt(),
       };
@@ -167,20 +175,34 @@ export function Composer() {
       </p>
 
       <div className="mt-8 grid gap-4 lg:grid-cols-[minmax(0,1fr)_17rem_minmax(0,1fr)]">
-        <Pan title="You give" aside={give ? `#${give}${giveSpecies ? `, ${giveSpecies}` : ""}` : "one dragon"}>
-          {mine.isLoading && <GridSkeleton n={6} />}
-          {mine.data?.tokens.length === 0 && <p className="text-sm text-mist">You do not own any dragon from this collection.</p>}
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-3" role="radiogroup" aria-label="Dragon you give">
-            {mine.data?.tokens.map((t) => (
-              <div key={t.id}>
-                <TokenCard token={t} compact selected={give === t.id} onToggle={() => setGive(give === t.id ? null : t.id)} />
-                <p className="mt-0.5 truncate px-2 text-xs text-mist">{speciesOfToken(t, trait) ?? "No species"}</p>
-              </div>
+        <Pan title="You give" aside={giveDragon ? `${dragonLabel(giveDragon.id, giveDragon.rank)}, ${giveSpecies}` : "one of your species"}>
+          {mineCat.isLoading && <GridSkeleton n={4} />}
+          {mineCat.data && mySpecies.length === 0 && <p className="text-sm text-mist">You do not own any dragon from this collection.</p>}
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-3" role="radiogroup" aria-label="Species you give">
+            {mySpecies.map((s) => (
+              <SpeciesCard
+                key={s.root}
+                s={s}
+                label={`Give species ${s.label}`}
+                selected={giveGroup?.root === s.root}
+                note={`you own ×${s.mine!.length}`}
+                onSelect={() => setGiveRoot(s.root)}
+              />
             ))}
           </div>
+          {giveGroup && giveGroup.mine!.length > 1 && (
+            <div className="mt-4 border-t border-line pt-3">
+              <p className="mb-2 text-sm">Which {giveGroup.label} do you give?</p>
+              <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={`Your ${giveGroup.label} dragons`}>
+                {giveGroup.mine!.map((d) => (
+                  <TokenCard key={d.id} token={d} compact selected={give === d.id} onToggle={() => setGive(d.id)} />
+                ))}
+              </div>
+            </div>
+          )}
         </Pan>
 
-        <Balance giveLabel={give ? `#${give}` : "?"} getLabel={wanted ? `any ${wanted.label}` : "?"} makerEth={makerEth} takerEth={takerEth}>
+        <Balance giveLabel={giveDragon ? dragonLabel(giveDragon.id, giveDragon.rank) : "?"} getLabel={wanted ? `any ${wanted.label}` : "?"} makerEth={makerEth} takerEth={takerEth}>
           <fieldset>
             <legend className="text-sm font-medium">ETH on top</legend>
             <div className="mt-2 grid grid-cols-3 rounded-full border border-line p-0.5 text-xs" role="radiogroup">
@@ -235,7 +257,7 @@ export function Composer() {
                 s={s}
                 selected={wanted?.root === s.root}
                 disabled={s.registered === false || (!!counterTo && s.owned === false)}
-                note={s.registered === false ? "Not open yet" : counterTo && s.owned === false ? "They have none" : s.label === giveSpecies ? "Same as yours" : undefined}
+                note={s.registered === false ? "Not open yet" : counterTo && s.owned === false ? "They have none" : s.label === giveSpecies ? `${s.count} dragons, same as yours` : undefined}
                 onSelect={() => setWantRoot(wanted?.root === s.root ? null : s.root)}
               />
             ))}
@@ -267,24 +289,20 @@ export function Composer() {
 }
 
 /** Carte d'espece : visuel d'un dragon representatif, nom, nombre de dragons. */
-export function SpeciesCard({ s, selected, disabled, note, onSelect }: { s: SpeciesInfo; selected: boolean; disabled?: boolean; note?: string; onSelect: () => void }) {
+export function SpeciesCard({ s, selected, disabled, note, label, onSelect }: { s: SpeciesInfo; selected: boolean; disabled?: boolean; note?: string; label?: string; onSelect: () => void }) {
   return (
     <button
       type="button"
       role="radio"
       aria-checked={selected}
-      aria-label={`Species ${s.label}`}
+      aria-label={label ?? `Species ${s.label}`}
       disabled={disabled && !selected}
       onClick={onSelect}
       className={`relative rounded-2xl border p-2 text-left transition-colors disabled:opacity-40 ${selected ? "border-brass bg-brass/10" : "border-line hover:border-mist"}`}
     >
-      {s.image ? (
-        <img src={s.image} alt="" loading="lazy" className="aspect-square w-full rounded-xl bg-ink-3 object-cover" />
-      ) : (
-        <div className="grid aspect-square w-full place-items-center rounded-xl bg-ink-3 font-display text-2xl text-mist">{s.label.slice(0, 2)}</div>
-      )}
+      <NftImage src={s.image} alt="" fallback={s.label} />
       <p className="mt-1.5 font-display text-base font-semibold leading-tight">{s.label}</p>
-      <p className="text-xs text-mist tabular">{s.count} dragons{note ? `, ${note.toLowerCase()}` : ""}</p>
+      <p className="text-xs text-mist tabular">{note ?? `${s.count} dragons`}</p>
     </button>
   );
 }

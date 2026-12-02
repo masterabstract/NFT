@@ -47,7 +47,7 @@ export function rateLimit(req: Request, max = 30, windowMs = 60_000) {
     "local";
   // Un compteur par route ET par IP (sinon les routes se volent mutuellement le quota).
   const route = new URL(req.url).pathname.replace(/0x[0-9a-fA-F]{64}/g, ":id");
-  const key = `${route}|${ip}`;
+  const key = `${req.method} ${route}|${ip}`; // GET et POST ont des quotas distincts
   const now = Date.now();
   const arr = (hits.get(key) ?? []).filter((t) => now - t < windowMs);
   arr.push(now);

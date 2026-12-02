@@ -136,6 +136,8 @@ async function main() {
     const r = await api<{ species: Sp[] }>("/api/species?owner=" + acc.bob.address);
     const owned = r.data.species.filter((s) => s.owned).map((s) => s.label).sort();
     assert(owned.length === 12 && owned.includes("Thorn") && !owned.includes("Shade"), "especes de Bob : " + owned.join(","));
+    const thorn = (r.data.species as (Sp & { mine?: { id: string }[] })[]).find((x) => x.label === "Thorn");
+    assert(thorn?.mine?.length === 1 && thorn.mine[0].id === "13", "dragons de Bob regroupes par espece : Thorn = #13");
   });
   await step("GET /api/tokens liste les NFT avec proprietaire on-chain", async () => {
     const { data } = await api<{ total: number; tokens: { id: string; owner: string }[] }>("/api/tokens?owner=" + acc.alice.address);

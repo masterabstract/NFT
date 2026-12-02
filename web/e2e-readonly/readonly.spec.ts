@@ -36,9 +36,9 @@ test("La galerie affiche la collection officielle, lue sur la chaîne", async ({
 
   const supply = await pub.readContract({ address: OFFICIAL, abi: [{ type: "function", name: "totalSupply", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] }], functionName: "totalSupply" }).catch(() => null);
   await page.goto("/");
-  const heading = page.getByRole("heading", { name: /The collection/ });
-  await expect(heading).toContainText(/\d+ NFTs?/);
-  if (supply !== null) await expect(heading).toContainText(`${supply} NFT`);
+  const heading = page.getByRole("heading", { name: /The species/ });
+  await expect(heading).toContainText(/\d+ species, \d+ dragons/);
+  if (supply !== null) await expect(heading).toContainText(`${supply} dragons`);
 
   // Fiche d'un NFT : proprietaire recoupe on-chain, aucun bouton d'echange
   const first = (await (await page.request.get("/api/tokens?limit=1")).json()).tokens[0];
@@ -46,12 +46,12 @@ test("La galerie affiche la collection officielle, lue sur la chaîne", async ({
   expect(first.owner).toBe(owner);
   await page.goto(`/nft/${first.id}`);
   await expect(page.getByText("Owned by")).toBeVisible();
-  await expect(page.getByRole("link", { name: /Propose a trade|Offer this NFT/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Ask for any|Trade this dragon/ })).toHaveCount(0);
 
-  // Recherche par numero
+  // Recherche par numero de jeton
   await page.goto("/");
-  await page.getByPlaceholder("Number, e.g. 421").fill(first.id);
-  await expect(page.getByRole("link", { name: new RegExp(`#${first.id}\\b`) }).first()).toBeVisible();
+  await page.getByPlaceholder("Find a dragon by number").fill(first.id);
+  await expect(page.getByRole("link", { name: new RegExp(`token ${first.id}\\b`) }).first()).toBeVisible();
 });
 
 test("Wallet connecté : ses NFT visibles, aucune signature ni transaction demandée", async ({ as }) => {
@@ -59,8 +59,8 @@ test("Wallet connecté : ses NFT visibles, aucune signature ni transaction deman
   await page.goto("/");
   await connect(page);
   const balance = await pub.readContract({ address: OFFICIAL, abi: erc721Abi, functionName: "balanceOf", args: [USERS.alice] });
-  await page.getByLabel("Only my NFTs").check();
-  await expect(page.getByRole("heading", { name: /The collection/ })).toContainText(`${balance} NFT`);
+  await expect(page.getByTestId("owned-count")).toHaveText(`You own ${balance} dragon${balance === 1n ? "" : "s"}`);
+  await page.getByLabel("Only my species").check();
   const forbidden = (await walletLog(page)).filter((l) => /^eth_sign|personal_sign|eth_sendTransaction/.test(l.method));
   expect(forbidden).toEqual([]);
 });
@@ -117,4 +117,20 @@ test("Espèces : lues dans le trait « species » d'OpenSea, sans aucun bouton d
   await page.goto(`/nft/${first.id}`);
   await expect(page.getByText("Owned by")).toBeVisible();
   await expect(page.getByRole("link", { name: /Ask for any|Trade this dragon/ })).toHaveCount(0);
+});
+
+test("Numéro affiché : rang de rareté OpenSea (#1 424) à la place du numéro de jeton", async ({ page }) => {
+  const status = await (await page.request.get("/api/status")).json();
+  test.skip(!status.opensea?.enabled, "OPENSEA_API_KEY non configurée");
+  const { tokens } = await (await page.request.get("/api/tokens?ids=1,2")).json();
+  const t = tokens.find((x: { id: string }) => x.id === "1");
+  expect(t.rank).toBeGreaterThan(0);
+  const label = "#" + String(t.rank).replace(/\B(?=(\d{3})+(?!\d))/g, "\u202f");
+  await page.goto("/nft/1");
+  await expect(page.locator("p.token-number").first()).toHaveText(label);
+  await expect(page.getByText(`OpenSea rarity rank ${t.rank}`)).toBeVisible();
+  // Recherche par ce numero
+  await page.goto("/");
+  await page.getByPlaceholder("Find a dragon by number").fill(String(t.rank));
+  await expect(page.getByRole("link", { name: new RegExp(`token 1\\b`) }).first()).toBeVisible();
 });

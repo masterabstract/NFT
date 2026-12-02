@@ -5,11 +5,12 @@ import Link from "next/link";
 import { use } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { get } from "@/lib/api";
-import { formatDate, formatEth, shortAddress, txUrl } from "@/lib/format";
+import { formatDate, formatEth, shortAddress, txUrl, dragonLabel } from "@/lib/format";
 import { EXCHANGE_ADDRESS } from "@/lib/config";
 import { Notice } from "@/components/ui";
 
 type Verification = {
+  ranks?: Record<string, number>;
   hash: string;
   status: "success" | "reverted";
   blockNumber: string;
@@ -77,11 +78,11 @@ function TxPage({ params }: { params: Promise<{ hash: string }> }) {
 
       {data.nftTransfers.length > 0 && (
         <section className="mt-8">
-          <h2 className="font-display text-xl font-semibold">NFT transfers in this transaction</h2>
+          <h2 className="font-display text-xl font-semibold">Dragons transferred in this transaction</h2>
           <ul className="mt-3 space-y-1.5 text-sm">
             {data.nftTransfers.map((t) => (
               <li key={t.tokenId} className="flex flex-wrap gap-x-2">
-                <Link href={`/nft/${t.tokenId}`} className="token-number text-base hover:text-brass">#{t.tokenId}</Link>
+                <Link href={`/nft/${t.tokenId}`} className="token-number text-base hover:text-brass">{dragonLabel(t.tokenId, data.ranks?.[t.tokenId])}</Link>
                 <span className="text-mist">from</span><span className="font-mono text-xs leading-6">{shortAddress(t.from)}</span>
                 <span className="text-mist">to</span><span className="font-mono text-xs leading-6">{shortAddress(t.to)}</span>
               </li>

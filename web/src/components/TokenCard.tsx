@@ -1,15 +1,13 @@
 "use client";
 import Link from "next/link";
 import type { Token } from "@/lib/api";
+import { dragonLabel } from "@/lib/format";
+import { NftImage } from "./ui";
 
-function Art({ token }: { token: Pick<Token, "id" | "image" | "name"> }) {
-  return token.image ? (
-    <img src={token.image} alt={token.name} loading="lazy" className="aspect-square w-full rounded-xl bg-ink-3 object-cover" />
-  ) : (
-    <div className="grid aspect-square w-full place-items-center rounded-xl bg-ink-3 text-mist">
-      <span className="token-number text-4xl">#{token.id}</span>
-    </div>
-  );
+type Mini = Pick<Token, "id" | "image" | "name"> & { rank?: number | null };
+
+function Art({ token }: { token: Mini }) {
+  return <NftImage src={token.image} alt={token.name} fallback={dragonLabel(token.id, token.rank)} />;
 }
 
 /** Carte NFT. En mode selection, c'est une case a cocher accessible. */
@@ -21,7 +19,7 @@ export function TokenCard({
   disabled,
   compact,
 }: {
-  token: Token;
+  token: Mini & Partial<Token>;
   href?: string;
   selected?: boolean;
   onToggle?: () => void;
@@ -32,8 +30,8 @@ export function TokenCard({
     <>
       <Art token={token} />
       <div className={`flex items-baseline justify-between gap-2 ${compact ? "mt-1.5" : "mt-2.5"}`}>
-        <span className={`token-number ${compact ? "text-base" : "text-xl"}`}>#{token.id}</span>
-        {!compact && token.name && !token.name.endsWith(`#${token.id}`) && <span className="truncate text-xs text-mist">{token.name}</span>}
+        <span className={`token-number ${compact ? "text-base" : "text-xl"}`}>{dragonLabel(token.id, token.rank)}</span>
+        {!compact && token.rank && <span className="truncate text-xs text-mist">Token {token.id}</span>}
       </div>
     </>
   );
@@ -44,7 +42,7 @@ export function TokenCard({
         type="button"
         role="checkbox"
         aria-checked={!!selected}
-        aria-label={`NFT #${token.id}`}
+        aria-label={dragonLabel(token.id, token.rank)}
         onClick={onToggle}
         disabled={disabled && !selected}
         className={`relative rounded-2xl border p-2 text-left transition-colors disabled:opacity-40 ${
@@ -70,11 +68,11 @@ export function TokenCard({
   return <div className="rounded-2xl p-2">{body}</div>;
 }
 
-export function TokenThumb({ token }: { token: Pick<Token, "id" | "image" | "name"> }) {
+export function TokenThumb({ token }: { token: Mini }) {
   return (
     <div className="w-24 shrink-0 sm:w-28">
       <Art token={token} />
-      <p className="token-number mt-1 text-sm">#{token.id}</p>
+      <p className="token-number mt-1 text-sm">{dragonLabel(token.id, token.rank)}</p>
     </div>
   );
 }

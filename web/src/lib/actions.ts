@@ -1,6 +1,6 @@
 "use client";
 import { erc721Abi, type Address, type Hex } from "viem";
-import { readContract, simulateContract, writeContract, waitForTransactionReceipt, signTypedData, signMessage } from "wagmi/actions";
+import { getBlock, readContract, simulateContract, writeContract, waitForTransactionReceipt, signTypedData, signMessage } from "wagmi/actions";
 import { wagmiConfig } from "./wagmi";
 import { trocExchangeAbi } from "./abi/TrocExchange";
 import { CHAIN_ID, COLLECTION_ADDRESS, EXCHANGE_ADDRESS, FEE_WEI, READ_ONLY } from "./config";
@@ -108,4 +108,14 @@ export async function adminRegisterSpecies(roots: Hex[], labels: string[], count
 }
 export async function adminRevokeSpecies(root: Hex) {
   return send(writeContract(wagmiConfig, { address: addrs().exchange, abi: trocExchangeAbi, functionName: "revokeSpecies", args: [root] }));
+}
+
+/**
+ * Heure de reference pour l'expiration : celle de la blockchain (c'est elle que le contrat
+ * verifie), jamais seulement l'horloge de l'appareil, qui peut etre decalee.
+ */
+export async function chainTime(): Promise<bigint> {
+  const local = BigInt(Math.floor(Date.now() / 1000));
+  const block = await getBlock(wagmiConfig, { chainId: CHAIN_ID as never }).catch(() => null);
+  return block && block.timestamp > local ? block.timestamp : local;
 }

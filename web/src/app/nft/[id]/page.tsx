@@ -3,9 +3,9 @@ import Link from "next/link";
 import { use } from "react";
 import { useAccount } from "wagmi";
 import { speciesOfToken, useOffers, useSpecies, useTokens } from "@/lib/api";
-import { Empty, Notice } from "@/components/ui";
+import { Empty, NftImage, Notice } from "@/components/ui";
 import { OfferRow } from "@/components/OfferRow";
-import { shortAddress, addressUrl } from "@/lib/format";
+import { shortAddress, addressUrl, dragonLabel } from "@/lib/format";
 import { TRADING_ENABLED } from "@/lib/config";
 
 export default function TokenPage({ params }: { params: Promise<{ id: string }> }) {
@@ -20,24 +20,23 @@ export default function TokenPage({ params }: { params: Promise<{ id: string }> 
   const asking = useOffers({ species: sp?.root, status: "active" }, TRADING_ENABLED && !!sp);
   const isOwner = !!address && token?.owner === address;
 
-  if (!/^\d+$/.test(id)) return <Notice tone="error">Invalid NFT number.</Notice>;
+  if (!/^\d+$/.test(id)) return <Notice tone="error">Invalid token number.</Notice>;
   if (isLoading) return <p className="text-mist">Loading…</p>;
   if (error) return <Notice tone="error">{(error as Error).message}</Notice>;
-  if (!token) return <Empty title={`NFT #${id} does not exist in this collection`} />;
+  if (!token) return <Empty title={`Token ${id} does not exist in this collection`} />;
 
   const ownerUrl = token.owner ? addressUrl(token.owner) : null;
   return (
     <div className="grid gap-10 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <div>
-        {token.image ? (
-          <img src={token.image} alt={token.name} className="w-full rounded-pan bg-ink-2" />
-        ) : (
-          <div className="grid aspect-square place-items-center rounded-pan bg-ink-2"><span className="token-number text-7xl text-mist">#{id}</span></div>
-        )}
+        <NftImage src={token.image} alt={token.name} fallback={dragonLabel(id, token.rank)} className="rounded-pan text-6xl" />
       </div>
       <div>
-        <p className="token-number text-6xl">#{id}</p>
-        {token.name !== `#${id}` && <p className="mt-1 text-lg text-mist">{token.name}</p>}
+        <p className="token-number text-6xl">{dragonLabel(id, token.rank)}</p>
+        <p className="mt-1 text-lg text-mist">
+          {label ? `${label}, ` : ""}token {id}
+          {token.rank ? <span className="text-sm">, OpenSea rarity rank {token.rank}</span> : null}
+        </p>
         <p className="mt-4 text-sm text-mist">
           Owned by{" "}
           {isOwner ? (
@@ -83,13 +82,13 @@ export default function TokenPage({ params }: { params: Promise<{ id: string }> 
                 <h2 className="mt-10 font-display text-xl font-semibold">Offers asking for a {sp.label}</h2>
                 <p className="mt-1 text-sm text-mist">Any {sp.label} holder can accept these, with this dragon or another one.</p>
                 <div className="mt-3 space-y-2">
-                  {asking.data?.offers.length ? asking.data.offers.map((o) => <OfferRow key={o.id} stored={o} me={address} />) : <p className="text-sm text-mist">None right now.</p>}
+                  {asking.data?.offers.length ? asking.data.offers.map((o) => <OfferRow key={o.id} stored={o} me={address} ranks={asking.data.ranks} />) : <p className="text-sm text-mist">None right now.</p>}
                 </div>
               </>
             )}
             <h2 className="mt-10 font-display text-xl font-semibold">Offers giving this dragon</h2>
             <div className="mt-3 space-y-2">
-              {offers.data?.offers.length ? offers.data.offers.map((o) => <OfferRow key={o.id} stored={o} me={address} />) : <p className="text-sm text-mist">No open offers.</p>}
+              {offers.data?.offers.length ? offers.data.offers.map((o) => <OfferRow key={o.id} stored={o} me={address} ranks={offers.data.ranks} />) : <p className="text-sm text-mist">No open offers.</p>}
             </div>
           </>
         )}

@@ -49,3 +49,18 @@ export function timeLeft(expiry: bigint) {
   const d = Math.floor(s / 86400);
   return `${d} day${d > 1 ? "s" : ""}`;
 }
+
+export type Ranks = Record<string, number>;
+
+/** Rang de rarete au format "#1 424" (espace insecable fine entre les milliers). */
+export function formatRank(rank: number) {
+  return "#" + String(rank).replace(/\B(?=(\d{3})+(?!\d))/g, "\u202f");
+}
+
+/**
+ * Libelle d'un dragon : son rang de rarete OpenSea ("#1 424") quand il est connu,
+ * sinon son numero de jeton ("Token 137"), pour ne jamais confondre les deux.
+ */
+export function dragonLabel(id: string | bigint, rank?: number | null) {
+  return rank ? formatRank(rank) : `Token ${id}`;
+}

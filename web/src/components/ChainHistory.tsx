@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { get } from "@/lib/api";
-import { formatDate, formatEth, shortAddress, txUrl } from "@/lib/format";
+import { formatDate, formatEth, shortAddress, txUrl, dragonLabel } from "@/lib/format";
 import { Empty, Notice } from "./ui";
 
 export type ChainEvent =
@@ -10,7 +10,8 @@ export type ChainEvent =
   | { kind: "cancelled"; offerHash: string; maker: string; txHash: string; blockNumber: string; timestamp: number }
   | { kind: "cancelledAll"; maker: string; newNonce: string; txHash: string; blockNumber: string; timestamp: number };
 
-type HistoryResponse = { source: "blockchain"; events: ChainEvent[]; scannedTo: string | null; totals: { executed: number; feesWei: string } };
+type HistoryResponse = {
+  ranks?: Record<string, number>; source: "blockchain"; events: ChainEvent[]; scannedTo: string | null; totals: { executed: number; feesWei: string } };
 
 export function useChainHistory(params: { address?: string; kind?: string; tokenId?: string }, enabled = true) {
   const sp = new URLSearchParams();
@@ -43,9 +44,9 @@ export function ChainHistory({ address, kind, me, emptyText }: { address?: strin
                 {e.kind === "executed" ? (
                   <p className="flex flex-wrap items-baseline gap-x-2">
                     <span className="text-sm text-verdigris">Trade</span>
-                    <span className="token-number text-lg">#{e.makerTokenId}</span>
+                    <span className="token-number text-lg">{dragonLabel(e.makerTokenId, data.ranks?.[e.makerTokenId])}</span>
                     <span className="text-sm text-mist">from {who(e.maker, me)} for</span>
-                    <span className="token-number text-lg">#{e.takerTokenId}</span>
+                    <span className="token-number text-lg">{dragonLabel(e.takerTokenId, data.ranks?.[e.takerTokenId])}</span>
                     <span className="text-sm text-mist">from {who(e.taker, me)}</span>
                     {BigInt(e.takerEth) > 0n && <span className="text-sm tabular">+{formatEth(BigInt(e.takerEth))} ETH paid by {who(e.taker, me)}</span>}
                     {BigInt(e.makerEth) > 0n && <span className="text-sm tabular">+{formatEth(BigInt(e.makerEth))} ETH paid by {who(e.maker, me)}</span>}

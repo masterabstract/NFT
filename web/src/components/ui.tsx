@@ -1,5 +1,5 @@
 "use client";
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 
 type Variant = "primary" | "quiet" | "danger";
 
@@ -51,4 +51,13 @@ export function StatusPill({ status, label }: { status: string; label: string })
     expired: "text-mist border-line",
   };
   return <span className={`inline-block rounded-full border px-2.5 py-0.5 text-xs ${c[status] ?? "text-mist border-line"}`}>{label}</span>;
+}
+
+/** Image de NFT avec repli lisible si elle ne charge pas (passerelle IPFS lente, lien mort). */
+export function NftImage({ src, alt, fallback, className = "" }: { src: string | null; alt: string; fallback: string; className?: string }) {
+  const [broken, setBroken] = useState(false);
+  if (!src || broken) {
+    return <div className={`grid aspect-square w-full place-items-center rounded-xl bg-ink-3 font-display text-2xl text-mist ${className}`}>{fallback}</div>;
+  }
+  return <img src={src} alt={alt} loading="lazy" onError={() => setBroken(true)} className={`aspect-square w-full rounded-xl bg-ink-3 object-cover ${className}`} />;
 }

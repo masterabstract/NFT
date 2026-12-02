@@ -10,7 +10,21 @@ import { trocExchangeAbi } from "../src/lib/abi/TrocExchange";
 
 test.describe.configure({ mode: "serial" });
 
-const giveBox = (page: import("@playwright/test").Page, id: number) => page.locator('section[aria-label="You give"]').getByRole("checkbox", { name: `NFT #${id}`, exact: true });
+type Page = import("@playwright/test").Page;
+const SPECIES = ["Ember", "Frost", "Moss", "Storm", "Tide", "Dune", "Ash", "Bloom", "Shade", "Spark", "Stone", "Mist", "Thorn", "Gale", "Glow", "Rust"];
+const speciesOfId = (id: number) => SPECIES[(id - 1) % 16];
+const giveCard = (page: Page, id: number) => page.getByRole("radio", { name: `Give species ${speciesOfId(id)}`, exact: true });
+/** "Je donne" : je choisis l'espece, puis le dragon precis si j'en ai plusieurs de cette espece. */
+async function pickGive(page: Page, id: number) {
+  await giveCard(page, id).click();
+  const several = page.getByRole("radiogroup", { name: `Your ${speciesOfId(id)} dragons` });
+  if (await several.count()) await several.getByRole("checkbox", { name: `Token ${id}`, exact: true }).click();
+  await expectGive(page, id);
+}
+async function expectGive(page: Page, id: number) {
+  await expect(giveCard(page, id)).toHaveAttribute("aria-checked", "true");
+  await expect(page.locator('section[aria-label="You give"] header')).toContainText(`Token ${id}`);
+}
 const speciesCard = (page: import("@playwright/test").Page, label: string) => page.getByRole("radio", { name: `Species ${label}`, exact: true });
 
 /*
@@ -21,7 +35,7 @@ const speciesCard = (page: import("@playwright/test").Page, label: string) => pa
  */
 async function compose(page: import("@playwright/test").Page, opts: { give: number; species: string; eth?: { mode: "I add" | "I ask"; amount: string } }) {
   await page.goto("/propose");
-  await giveBox(page, opts.give).click();
+  await pickGive(page, opts.give);
   await speciesCard(page, opts.species).click();
   if (opts.eth) {
     await page.getByRole("radio", { name: opts.eth.mode }).click();
@@ -63,7 +77,7 @@ test("1b. Mauvais réseau : changement demandé à la connexion, puis blocage si
   // L'utilisateur repasse sur Mainnet dans son wallet : tout doit etre bloque.
   await userSwitchesWalletTo(page, "0x1");
   await expect(page.getByTestId("wrong-network")).toBeVisible();
-  await giveBox(page, 1).click();
+  await pickGive(page, 1);
   await expect(speciesCard(page, "Thorn")).toHaveAttribute("aria-checked", "true");
   await expect(page.getByRole("button", { name: "Sign and publish the offer" })).toBeDisabled();
   await page.getByRole("button", { name: "Switch to the right network" }).click();
@@ -76,13 +90,20 @@ test("2. NFT du wallet : exactement ceux détenus on-chain", async ({ as }) => {
   await page.goto("/propose");
   await connect(page);
   const onchain = await ownedBy("alice");
-  const pan = page.locator('section[aria-label="You give"]');
-  await expect(pan.getByRole("checkbox")).toHaveCount(onchain.length);
-  for (const id of onchain) await expect(giveBox(page, id)).toBeVisible();
-  // Galerie filtree sur le wallet
+  const mySpecies = [...new Set(onchain.map(speciesOfId))];
+  // Une carte par espece possedee (pas une carte par NFT)
+  await expect(page.getByRole("radiogroup", { name: "Species you give" }).getByRole("radio")).toHaveCount(mySpecies.length);
+  for (const id of onchain) await expect(giveCard(page, id)).toBeVisible();
+  // Galerie : une carte par espece (16), et mes dragons regroupes par espece
   await page.goto("/");
-  await page.getByLabel("Only my NFTs").check();
-  await expect(page.getByRole("heading", { name: /The collection/ })).toContainText(`${onchain.length} NFTs`);
+  await expect(page.getByRole("article", { name: /^Species / })).toHaveCount(16);
+  await expect(page.getByTestId("owned-count")).toHaveText(`You own ${onchain.length} dragons`);
+  await page.getByLabel("Only my species").check();
+  await expect(page.getByRole("article", { name: /^Species / })).toHaveCount(mySpecies.length);
+  await expect(page.getByRole("article", { name: "Species Ember" })).toContainText("You own ×1");
+  // Recherche par numero
+  await page.getByPlaceholder("Find a dragon by number").fill("12");
+  await expect(page.getByRole("link", { name: /Token 12\b/ }).first()).toBeVisible();
   const status = await (await page.request.get("/api/status")).json();
   expect(status.readPath).toBe("multicall3"); // meme chemin de lecture que Sepolia / Mainnet
 });
@@ -129,11 +150,11 @@ test("7-8. N'importe quel détenteur de l'espèce peut accepter ; exécution ato
   await page.goto(offers.main);
   await connect(page);
   await expect(page.getByText("0.031 ETH + gas")).toBeVisible();
-  await expect(page.getByRole("checkbox", { name: "NFT #29" })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("checkbox", { name: "Token 29" })).toHaveAttribute("aria-checked", "true");
   const aliceBefore = await balance(USERS.alice);
   const feesBefore = (await read("accruedFees")) as bigint;
   await page.getByRole("button", { name: /Accept the trade/ }).click();
-  await expect(page.getByText("Trade completed: you gave #29 and received #2.")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("Trade completed: you gave Token 29 and received Token 2.")).toBeVisible({ timeout: 60_000 });
 
   expect(await ownerOf(2)).toBe(USERS.carol);
   expect(await ownerOf(29)).toBe(USERS.alice);
@@ -173,7 +194,7 @@ test("5b. ETH ajouté par l'auteure : dépôt puis versement à qui accepte", as
   const start = await pub.getBlockNumber();
   const bobBefore = await balance(USERS.bob);
   await bob.getByRole("button", { name: /Accept the trade/ }).click();
-  await expect(bob.getByText("Trade completed: you gave #19 and received #26.")).toBeVisible({ timeout: 60_000 });
+  await expect(bob.getByText("Trade completed: you gave Token 19 and received Token 26.")).toBeVisible({ timeout: 60_000 });
   const gas = await gasPaidSince(USERS.bob, start);
   expect(await balance(USERS.bob)).toBe(bobBefore + parseEther("0.05") - FEE - gas);
   expect((await read("deposits", [USERS.carol])) as bigint).toBe(0n);
@@ -192,7 +213,7 @@ test("3b. Contre-offre réservée à l'auteur : préremplie, puis acceptée", as
   await connect(bob);
   await bob.getByRole("link", { name: "Make a counter-offer" }).click();
   await expect(bob.getByRole("heading", { name: "Make a counter-offer" })).toBeVisible();
-  await expect(giveBox(bob, 14)).toHaveAttribute("aria-checked", "true"); // son Gale
+  await expectGive(bob, 14); // son Gale
   await expect(speciesCard(bob, "Moss")).toHaveAttribute("aria-checked", "true"); // l'espece du dragon d'Alice
   await expect(speciesCard(bob, "Rust")).toBeDisabled(); // Alice n'a aucun Rust : impossible de lui en demander un
   await bob.getByRole("radio", { name: "I ask" }).click();
@@ -213,7 +234,7 @@ test("3b. Contre-offre réservée à l'auteur : préremplie, puis acceptée", as
   await expect(alice.getByText("Countered").first()).toBeVisible();
   await alice.goto(offers.counter);
   await alice.getByRole("button", { name: /Accept the trade/ }).click();
-  await expect(alice.getByText("Trade completed: you gave #3 and received #14.")).toBeVisible({ timeout: 60_000 });
+  await expect(alice.getByText("Trade completed: you gave Token 3 and received Token 14.")).toBeVisible({ timeout: 60_000 });
   expect(await ownerOf(14)).toBe(USERS.alice);
   expect(await ownerOf(3)).toBe(USERS.bob);
 });
@@ -229,7 +250,7 @@ test("9a. Refus d'une contre-offre par sa destinataire, puis annulation on-chain
   await connect(bob);
   await expect(bob.getByRole("button", { name: "Decline" })).toHaveCount(0); // offre ouverte : pas de refus
   await bob.getByRole("link", { name: "Make a counter-offer" }).click();
-  await expect(giveBox(bob, 23)).toHaveAttribute("aria-checked", "true");
+  await expectGive(bob, 23);
   await bob.getByRole("button", { name: "Sign and publish the offer" }).click();
   await bob.waitForURL(/\/trades\/0x[0-9a-f]{64}$/, { timeout: 60_000 });
   offers.declined = bob.url();
@@ -336,4 +357,24 @@ test("11. Admin : liste officielle des espèces, retrait puis réenregistrement 
   await connect(bob);
   await expect(bob.getByTestId("species-row")).toHaveCount(16);
   await expect(bob.getByRole("button", { name: "Remove" })).toHaveCount(0);
+});
+
+test("12. Plusieurs dragons de la même espèce : une seule carte (×2), puis choix du dragon précis donné", async ({ as }) => {
+  // Carol a recu #19 (Moss) au test 5b et possedait deja #35 (Moss).
+  const carol = await as("carol");
+  await carol.goto("/");
+  await connect(carol);
+  await expect(carol.getByRole("article", { name: "Species Moss" })).toContainText("You own ×2");
+  await carol.goto("/propose");
+  await expect(giveCard(carol, 35)).toContainText("you own ×2");
+  await giveCard(carol, 35).click();
+  const picker = carol.getByRole("radiogroup", { name: "Your Moss dragons" });
+  await expect(picker.getByRole("checkbox")).toHaveCount(2);
+  await picker.getByRole("checkbox", { name: "Token 35", exact: true }).click();
+  await expectGive(carol, 35);
+  await speciesCard(carol, "Frost").click();
+  await carol.getByRole("button", { name: "Sign and publish the offer" }).click();
+  await carol.waitForURL(/\/trades\/0x[0-9a-f]{64}$/, { timeout: 60_000 });
+  const sig = (await walletLog(carol)).filter((l) => l.method === "eth_signTypedData_v4").pop();
+  expect(String(JSON.parse(sig!.params[1] as string).message.makerTokenId)).toBe("35");
 });

@@ -9,7 +9,7 @@ import { useEligible, useOffer, useTokens, post, type EligibleToken } from "@/li
 import { offerFromJson, STATUS_LABEL, ZERO_ADDRESS, declineMessage, type Offer } from "@/lib/offer";
 import { approveExchange, cancelOffer, executeOffer, isApproved, sign } from "@/lib/actions";
 import { explainError } from "@/lib/errors";
-import { formatDate, formatEth, shortAddress, timeLeft, txUrl } from "@/lib/format";
+import { dragonLabel, formatDate, formatEth, shortAddress, timeLeft, txUrl } from "@/lib/format";
 import { CHAIN_ID, FEE_WEI } from "@/lib/config";
 import { Button, Notice, StatusPill } from "@/components/ui";
 import { TokenCard, TokenThumb } from "@/components/TokenCard";
@@ -35,6 +35,7 @@ function OfferPage({ params }: { params: Promise<{ id: string }> }) {
   const eligible = useEligible(offer?.speciesRoot, address, notMaker && stored?.status === "active");
   const balance = useBalance({ address });
   const tokenById = new Map((tokens.data?.tokens ?? []).map((t) => [t.id, t]));
+  const label = (id: string | bigint) => dragonLabel(id, tokenById.get(String(id))?.rank ?? data?.ranks?.[String(id)]);
 
   if (isLoading) return <p className="text-mist">Loading…</p>;
   if (error || !stored || !offer) return <Notice tone="error">{(error as Error)?.message ?? "Offer not found"}</Notice>;
@@ -73,7 +74,7 @@ function OfferPage({ params }: { params: Promise<{ id: string }> }) {
       if (!(await isApproved(me))) await approveExchange();
       if (!chosen) return;
       await executeOffer(offer, stored.signature as Hex, BigInt(chosen.id), chosen.proof, me);
-      return `Trade completed: you gave #${chosen.id} and received #${offer.makerTokenId}.`;
+      return `Trade completed: you gave ${dragonLabel(chosen.id, chosen.rank)} and received ${label(offer.makerTokenId)}.`;
     });
 
   const decline = () =>
@@ -116,8 +117,8 @@ function OfferPage({ params }: { params: Promise<{ id: string }> }) {
         )}
         <Balance
           viewer={iAmMaker ? "maker" : iAmTaker ? "taker" : "spectator"}
-          giveLabel={iAmTaker ? (chosen ? `#${chosen.id}` : "?") : `#${offer.makerTokenId}`}
-          getLabel={iAmTaker ? `#${offer.makerTokenId}` : `any ${speciesLabel}`}
+          giveLabel={iAmTaker ? (chosen ? dragonLabel(chosen.id, chosen.rank) : "?") : label(offer.makerTokenId)}
+          getLabel={iAmTaker ? label(offer.makerTokenId) : `any ${speciesLabel}`}
           makerEth={offer.makerEth}
           takerEth={offer.takerEth}
         >
@@ -183,13 +184,13 @@ function OfferPage({ params }: { params: Promise<{ id: string }> }) {
           {data.thread.length > 0 && (
             <>
               <p className="mt-3 text-sm text-mist">This offer replies to:</p>
-              <div className="mt-2 space-y-2">{data.thread.map((o) => <OfferRow key={o.id} stored={o} me={me} />)}</div>
+              <div className="mt-2 space-y-2">{data.thread.map((o) => <OfferRow key={o.id} stored={o} me={me} ranks={data.ranks} />)}</div>
             </>
           )}
           {data.counters.length > 0 && (
             <>
               <p className="mt-4 text-sm text-mist">Replies to this offer:</p>
-              <div className="mt-2 space-y-2">{data.counters.map((o) => <OfferRow key={o.id} stored={o} me={me} />)}</div>
+              <div className="mt-2 space-y-2">{data.counters.map((o) => <OfferRow key={o.id} stored={o} me={me} ranks={data.ranks} />)}</div>
             </>
           )}
         </section>
@@ -207,11 +208,11 @@ function Row({ k, v, strong }: { k: string; v: string; strong?: boolean }) {
   );
 }
 
-type ThumbMap = Map<string, { id: string; image: string | null; name: string }>;
+type ThumbMap = Map<string, { id: string; image: string | null; name: string; rank?: number | null }>;
 
 /** Cote "espece" : n'importe quel dragon de l'espece ; une fois l'echange fait, le dragon recu. */
 function SpeciesSide({ title, label, filled, tokens }: { title: string; label: string; filled: string | null; tokens: ThumbMap }) {
-  const t = filled ? tokens.get(filled) ?? { id: filled, image: null, name: `#${filled}` } : null;
+  const t = filled ? tokens.get(filled) ?? { id: filled, image: null, name: `Token ${filled}` } : null;
   return (
     <section className="rounded-pan border border-line bg-ink-2/70 p-4" aria-label={title}>
       <h2 className="mb-3 font-display text-lg font-semibold">{title}</h2>
@@ -248,7 +249,7 @@ function Side({ title, ids, tokens, note }: { title: string; ids: bigint[]; toke
       <h2 className="mb-3 font-display text-lg font-semibold">{title}{note && <span className="ml-2 text-sm font-normal text-mist">{note}</span>}</h2>
       <div className="flex flex-wrap gap-3">
         {ids.map((i) => {
-          const t = tokens.get(i.toString()) ?? { id: i.toString(), image: null, name: `#${i}` };
+          const t = tokens.get(i.toString()) ?? { id: i.toString(), image: null, name: `Token ${i}` };
           return (
             <Link key={t.id} href={`/nft/${t.id}`}>
               <TokenThumb token={t} />

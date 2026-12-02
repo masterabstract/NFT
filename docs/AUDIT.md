@@ -1,5 +1,28 @@
 # Audit technique de Troc721
 
+## Audit n°2 (2 décembre 2026, version 2 : échanges par espèce)
+
+Relecture complète après le passage aux échanges par espèce et l'affichage par rang de rareté : contrat, API, interface, configuration Vercel. Chaque correction est couverte par un test qui passe.
+
+| # | Gravité | Problème | Correction | Vérifié par |
+|---|---|---|---|---|
+| A1 | Haute | Sur Vercel sans Supabase, les offres auraient été écrites sur un disque en lecture seule, différent pour chaque instance : offres perdues ou erreurs 500 | Sur Vercel, Supabase est désormais obligatoire pour écrire : réponse 503 claire, `/api/status` indique `storage: none` sans planter | Essai local avec `VERCEL=1` : 503 et message explicite |
+| A2 | Haute | L'expiration d'une offre était calculée avec l'horloge de l'appareil : un téléphone ou un PC décalé produisait une offre refusée (« Expiry is too soon ») ou déjà presque expirée | Expiration calculée depuis l'heure de la blockchain, celle que vérifie le contrat | E2E « 12 » (exécuté après un saut de 8 jours de la chaîne) |
+| A3 | Moyenne | Limitation de débit : GET et POST d'une même route partageaient le même quota, un visiteur qui consultait les offres pouvait se voir refuser la publication | Un quota par méthode et par route | Intégration 40/40 |
+| A4 | Moyenne | Au démarrage d'une instance (liste des espèces encore en chargement), une offre valide était refusée avec « Unknown species » | Réponse 503 « la liste des espèces se charge, réessayez » ; délai serveur porté à 60 s sur les routes concernées | Relecture + intégration |
+| A5 | Moyenne | Messages d'erreur du contrat restés en version 1 : les nouveaux refus (mauvaise espèce, espèce retirée, même dragon) s'affichaient en anglais technique | Messages ajoutés pour `UnknownSpecies`, `InvalidSpeciesProof`, `SameToken`, etc. ; anciens messages supprimés | Relecture |
+| A6 | Moyenne | Routes `/api/tokens`, `/api/species`, `/api/species/eligible` et la liste des offres sans limitation de débit, alors qu'elles déclenchent des lectures RPC et des appels OpenSea | Limitation ajoutée (120 à 240 requêtes par minute et par IP) | Intégration et E2E (aucun faux positif) |
+| A7 | Moyenne | Rang de rareté : risque d'épuiser la clé OpenSea gratuite | Cache 24 h par jeton, budget de 200 requêtes par heure (`OPENSEA_RANK_BUDGET`), 24 jetons inconnus au plus par appel | Lecture seule E2E « Numéro affiché » |
+| A8 | Basse | Pas d'en-têtes HSTS ni CSP (point 16 de l'audit n°1) | `Strict-Transport-Security` et une CSP minimale (`object-src 'none'`, `base-uri 'self'`, `frame-ancestors 'none'`, `form-action 'self'`), choisie pour ne pas casser Privy ni WalletConnect | En-têtes vérifiés ; **Privy réel non testé avec ces en-têtes** |
+| A9 | Basse | Image cassée (passerelle IPFS lente, lien mort) : icône d'image brisée | Repli lisible : nom de l'espèce ou numéro du dragon | Capture d'écran |
+| A10 | Basse | Le test « lecture seule » dépendait d'une préparation manuelle non livrée | Script `web/e2e-readonly/fake-mainnet.sh` et doublure OpenSea `opensea-mock.mjs` livrés | Lecture seule 8/8 |
+
+Contrat (relu, sans correction nécessaire) : feuilles de Merkle doublement hachées (pas d'attaque par seconde préimage), preuve bornée à 32 éléments, espèce signée par l'auteur, contrôles avant transferts, `nonReentrant`, commission fixe exacte. Point de confiance restant : la liste des espèces est tenue par l'owner (voir `docs/SECURITE.md`), d'où la recommandation d'un multisig.
+
+Non vérifiable ici : la vraie clé OpenSea et les vrais rangs de Pocket Dragons, Privy réel, Supabase réel, MetaMask réel.
+
+## Audit n°1 (version 1)
+
 > **Mise à jour (version 2, échanges par espèce)** : cet audit a été rédigé sur la version 1 (NFT précis contre NFT précis, lots jusqu'à 20). Le contrat a depuis été réécrit pour des échanges 1 contre 1 par espèce, vérifiés on-chain par preuve de Merkle. Les constats sur les lots (limite de 20, détenteur unique des NFT demandés) ne s'appliquent plus. Les nouveaux points de confiance (liste des espèces tenue par l'owner) sont décrits dans `docs/SECURITE.md`.
 
 Audit du 2 décembre 2026 : smart contract, serveur (API Next.js), interface, dépendances et exploitation.

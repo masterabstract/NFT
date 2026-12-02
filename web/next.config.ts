@@ -6,6 +6,11 @@ const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+  // HTTPS impose pendant 1 an (ignore en http local).
+  { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
+  // CSP minimale qui ne casse ni Privy ni WalletConnect : pas de plugins, pas de <base> detourne,
+  // pas d'integration du site dans un cadre tiers.
+  { key: "Content-Security-Policy", value: "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'" },
 ];
 
 const nextConfig: NextConfig = {

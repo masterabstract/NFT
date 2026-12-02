@@ -1,4 +1,5 @@
 import "server-only";
+import { ServiceUnavailableError } from "./chain";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -211,10 +212,24 @@ class SupabaseStore implements OfferStore {
 }
 
 let store: OfferStore | null = null;
+/** Type de stockage, sans erreur (pour /api/status) : "none" = non configure sur Vercel. */
+export function storeKind(): string {
+  try {
+    return getStore().kind;
+  } catch {
+    return "none";
+  }
+}
+
 export function getStore(): OfferStore {
   if (store) return store;
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY; // SECRET serveur, jamais NEXT_PUBLIC_
+  if (!(url && key) && process.env.VERCEL) {
+    // Sur Vercel, le disque est en lecture seule et propre a chaque instance : un fichier JSON
+    // perdrait les offres. Supabase est obligatoire pour ouvrir les echanges.
+    throw new ServiceUnavailableError("Offer storage is not configured on this server (SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required).");
+  }
   store = url && key ? new SupabaseStore(createClient(url, key, { auth: { persistSession: false } })) : new JsonStore();
   return store;
 }

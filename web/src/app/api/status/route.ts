@@ -1,7 +1,7 @@
 import { erc721Abi } from "viem";
 import { publicClient, requireCollection, lastReadPath } from "@/lib/server/chain";
 import { firstTokenId, isEnumerable } from "@/lib/server/tokens";
-import { getStore } from "@/lib/server/store";
+import { storeKind } from "@/lib/server/store";
 import { APP_ENV, CHAIN_ID, EXCHANGE_ADDRESS, OFFICIAL_COLLECTION_MAINNET, READ_ONLY, TRADING_ENABLED } from "@/lib/config";
 import { json, handleError } from "@/lib/server/http";
 import { OPENSEA_ENABLED, openSeaError } from "@/lib/server/opensea";
@@ -34,7 +34,7 @@ export async function GET() {
       opensea: { enabled: OPENSEA_ENABLED, lastError: openSeaError },
       tradingEnabled: TRADING_ENABLED,
       readPath: lastReadPath,
-      storage: getStore().kind,
+      storage: storeKind(),
     });
   } catch (e) {
     return handleError(e);

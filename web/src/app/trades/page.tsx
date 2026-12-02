@@ -80,7 +80,7 @@ function Dashboard() {
             {closed.data && closed.data.offers.length > 0 && (
               <section>
                 <h2 className="mb-2 font-display text-lg font-semibold">Closed offers without a trade</h2>
-                <div className="space-y-2">{closed.data.offers.map((o) => <OfferRow key={o.id} stored={o} me={address} />)}</div>
+                <div className="space-y-2">{closed.data.offers.map((o) => <OfferRow key={o.id} stored={o} me={address} ranks={closed.data.ranks} />)}</div>
               </section>
             )}
           </div>
@@ -89,7 +89,7 @@ function Dashboard() {
         ) : list.error ? (
           <Notice tone="error">{(list.error as Error).message}</Notice>
         ) : list.data?.offers.length ? (
-          <div className="space-y-2">{list.data.offers.map((o) => <OfferRow key={o.id} stored={o} me={address} />)}</div>
+          <div className="space-y-2">{list.data.offers.map((o) => <OfferRow key={o.id} stored={o} me={address} ranks={list.data.ranks} />)}</div>
         ) : (
           <Empty title={tab === "recues" ? "No offer asks for a species you own right now" : tab === "envoyees" ? "You have no open offers" : "No history yet"}>
             <Link href="/propose" className="text-brass underline underline-offset-2">Propose a trade</Link>

@@ -102,6 +102,7 @@ export async function validateNewOffer(input: unknown): Promise<StoredOffer> {
   // Espece demandee : doit etre connue ET enregistree dans le contrat (liste officielle).
   const catalog = await getCatalog();
   const species = catalog.byRoot.get(offer.speciesRoot);
+  if (!species && !catalog.complete) throw new HttpError(503, "The species list is still loading. Please try again in a minute.");
   if (!species) throw new HttpError(400, "Unknown species");
   const reg = await registeredRoots([offer.speciesRoot]);
   if (!reg?.get(offer.speciesRoot)) throw new HttpError(400, `The species ${species.label} is not open for trading yet`);

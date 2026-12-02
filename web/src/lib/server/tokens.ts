@@ -2,7 +2,7 @@ import "server-only";
 import { erc721Abi, getAddress, type Address } from "viem";
 import { publicClient, readMany, requireCollection } from "./chain";
 import { CHAIN_ID } from "../config";
-import { OPENSEA_ENABLED, openSeaAssetUrl, openSeaCatalog } from "./opensea";
+import { OPENSEA_ENABLED, cachedRank, openSeaAssetUrl, openSeaCatalog, openSeaRanks } from "./opensea";
 
 export type Attribute = { trait_type: string; value: string };
 export type TokenInfo = {
@@ -13,7 +13,18 @@ export type TokenInfo = {
   attributes: Attribute[];
   /** Lien OpenSea (Mainnet uniquement). */
   openseaUrl: string | null;
+  /** Rang de rarete OpenSea (affiche a la place du numero de jeton), null si inconnu. */
+  rank: number | null;
 };
+
+/** Rangs de rarete des jetons (OpenSea, Mainnet). Objet simple pour les reponses JSON. */
+export async function ranksFor(ids: string[]): Promise<Record<string, number>> {
+  if (!OPENSEA_ENABLED || !ids.length) return {};
+  const m = await openSeaRanks(requireCollection(), ids).catch(() => new Map<string, number | null>());
+  const out: Record<string, number> = {};
+  for (const [id, r] of m) if (r !== null) out[id] = r;
+  return out;
+}
 
 const IPFS_GATEWAY = process.env.IPFS_GATEWAY || "https://ipfs.io/ipfs/";
 const OWNERS_TTL_MS = 30_000;
@@ -298,7 +309,8 @@ export async function queryTokens(
   }
   if (query.q) {
     const q = query.q.replace(/^#/, "").trim();
-    if (/^\d+$/.test(q)) ids = ids.filter((id) => id.includes(q));
+    // Le numero affiche est le rang de rarete (s'il est connu) ; on cherche aussi par numero de jeton.
+    if (/^\d+$/.test(q)) ids = ids.filter((id) => id.includes(q) || String(cachedRank(id) ?? "").includes(q));
   }
 
   const hasTraits = query.traits && Object.keys(query.traits).length > 0;
@@ -326,6 +338,7 @@ export async function queryTokens(
   const total = ids.length;
   const page = ids.slice(query.offset ?? 0, (query.offset ?? 0) + (query.limit ?? 60));
   const pageMeta = await getMetadata(page);
+  const ranks = await ranksFor(page);
   return {
     total,
     traits,
@@ -336,6 +349,7 @@ export async function queryTokens(
       owner: owners.get(id) ?? null,
       ...pageMeta.get(id)!,
       openseaUrl: CHAIN_ID === 1 ? openSeaAssetUrl(requireCollection(), id) : null,
+      rank: ranks[id] ?? null,
     })),
   };
 }

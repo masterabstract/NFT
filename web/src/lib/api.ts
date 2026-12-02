@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import type { StoredOffer } from "./offer";
 
 export type Attribute = { trait_type: string; value: string };
-export type Token = { id: string; owner: `0x${string}` | null; name: string; image: string | null; attributes: Attribute[]; openseaUrl?: string | null };
+export type Token = { id: string; owner: `0x${string}` | null; name: string; image: string | null; attributes: Attribute[]; openseaUrl?: string | null; rank?: number | null };
+export type MyDragon = { id: string; name: string; image: string | null; rank: number | null };
 
 async function get<T>(url: string): Promise<T> {
   const r = await fetch(url, { cache: "no-store" });
@@ -39,7 +40,7 @@ export function useTokens(p: TokenParams, enabled = true) {
   });
 }
 
-export type SpeciesInfo = { label: string; root: `0x${string}`; count: number; sampleId: string; image: string | null; registered: boolean | null; owned?: boolean };
+export type SpeciesInfo = { label: string; root: `0x${string}`; count: number; sampleId: string; image: string | null; registered: boolean | null; owned?: boolean; mine?: MyDragon[] };
 export type SpeciesCatalog = { trait: string; complete: boolean; indexed: number; total: number; withoutSpecies: number; species: SpeciesInfo[] };
 
 /** Especes de la collection (+ celles que possede `owner`). */
@@ -53,7 +54,7 @@ export function useSpecies(owner?: string, enabled = true) {
   });
 }
 
-export type EligibleToken = { id: string; name: string; image: string | null; proof: `0x${string}`[] };
+export type EligibleToken = { id: string; name: string; image: string | null; rank: number | null; proof: `0x${string}`[] };
 /** Mes dragons qui appartiennent a l'espece demandee, avec la preuve a fournir au contrat. */
 export function useEligible(root?: string, owner?: string, enabled = true) {
   const url = `/api/species/eligible?root=${root}&owner=${owner}`;
@@ -75,7 +76,7 @@ export function useOffers(params: { address?: string; role?: "maker" | "taker" |
   Object.entries(params).forEach(([k, v]) => v && sp.set(k, v));
   return useQuery({
     queryKey: ["offers", sp.toString()],
-    queryFn: () => get<{ offers: StoredOffer[] }>(`/api/offers?${sp}`),
+    queryFn: () => get<{ offers: StoredOffer[]; ranks: Record<string, number> }>(`/api/offers?${sp}`),
     enabled,
   });
 }
@@ -84,7 +85,7 @@ export function useOffer(id: string) {
   return useQuery({
     enabled: /^0x[0-9a-fA-F]{64}$/.test(id),
     queryKey: ["offer", id],
-    queryFn: () => get<{ offer: StoredOffer; issues: string[]; thread: StoredOffer[]; counters: StoredOffer[] }>(`/api/offers/${id}`),
+    queryFn: () => get<{ offer: StoredOffer; issues: string[]; thread: StoredOffer[]; counters: StoredOffer[]; ranks: Record<string, number> }>(`/api/offers/${id}`),
   });
 }
 
