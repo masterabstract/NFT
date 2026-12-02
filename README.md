@@ -87,6 +87,8 @@ Dézippe le projet (par exemple dans `C:\Projets\nft-troc`), puis dans Git Bash 
 
 ```bash
 cd /c/Projets/nft-troc/contracts
+# Seulement si le dossier contracts/lib est absent (copie venant de GitHub) :
+forge install foundry-rs/forge-std OpenZeppelin/openzeppelin-contracts@v5.1.0 --no-git
 forge build
 forge test
 

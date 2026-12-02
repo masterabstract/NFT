@@ -1,0 +1,92 @@
+@import "tailwindcss";
+
+/*
+  Troc721 : la table de troc.
+  Nuit d'encre bleutee, porcelaine, laiton. Le laiton est reserve a ce qui compte :
+  la colonne d'equilibre de l'echange et l'action principale.
+*/
+@theme {
+  --color-ink: #14151f;
+  --color-ink-2: #1c1e2b;
+  --color-ink-3: #262938;
+  --color-line: #33364a;
+  --color-porcelain: #ece7dc;
+  --color-mist: #9a9cae;
+  --color-brass: #c8a45e;
+  --color-brass-deep: #8f733b;
+  --color-verdigris: #6fa89c;
+  --color-rust: #c8634f;
+
+  --font-display: "Bricolage Grotesque Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+
+  --radius-pan: 1.25rem;
+  --radius-chip: 0.5rem;
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--color-ink);
+  color: var(--color-porcelain);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Grain discret, comme un feutre de table de jeu */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.font-display {
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
+}
+
+/* Numero de NFT : l'element typographique signature */
+.token-number {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-stretch: 85%;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brass);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Colonne d'equilibre : le seul moment anime, quand la balance change */
+@keyframes settle {
+  0% { transform: translateY(-3px); }
+  60% { transform: translateY(1px); }
+  100% { transform: translateY(0); }
+}
+.settle {
+  animation: settle 420ms cubic-bezier(.3,.7,.4,1);
+}

@@ -1,0 +1,83 @@
+/**
+ * Mode Mainnet LECTURE SEULE : la galerie montre la collection officielle, et AUCUNE
+ * signature ni transaction ne peut partir du site.
+ *
+ * Prerequis : site construit avec NEXT_PUBLIC_CHAIN_ID=1 et RPC_URL vers Mainnet (ou une
+ * chaine locale qui se presente comme Mainnet), puis `npm run start`.
+ * Usage : npm run test:e2e:readonly   (RPC_URL lu ici aussi pour recouper avec la chaine)
+ */
+import { createPublicClient, http, erc721Abi } from "viem";
+import { mainnet } from "viem/chains";
+import { test, expect, connect, walletLog } from "../e2e/wallet";
+import { USERS } from "../e2e/chain";
+
+const OFFICIAL = "0x49a102A0c04723739F601C158b5d13920aB59D4D";
+const pub = createPublicClient({ chain: mainnet, transport: http(process.env.RPC_URL || "http://127.0.0.1:8545"), cacheTime: 0 });
+
+test.describe.configure({ mode: "serial" });
+
+test("Bandeau lecture seule et navigation réduite à la galerie", async ({ as }) => {
+  const page = await as("alice", { chainIdHex: "0x1" });
+  await page.goto("/");
+  await expect(page.getByTestId("env-banner")).toHaveAttribute("data-env", "mainnet-readonly");
+  await expect(page.getByTestId("env-banner")).toContainText("view only");
+  const nav = page.getByRole("navigation", { name: "Main navigation" });
+  await expect(nav.getByRole("link")).toHaveText(["Gallery"]);
+  await expect(page.getByText("Trading is not open yet.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Propose a trade" })).toHaveCount(0);
+});
+
+test("La galerie affiche la collection officielle, lue sur la chaîne", async ({ page }) => {
+  const status = await (await page.request.get("/api/status")).json();
+  expect(status.chainId).toBe(1);
+  expect(status.collection.address).toBe(OFFICIAL);
+  expect(status.collection.isOfficial).toBe(true);
+  expect(status.exchange.address).toBeNull();
+
+  const supply = await pub.readContract({ address: OFFICIAL, abi: [{ type: "function", name: "totalSupply", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] }], functionName: "totalSupply" }).catch(() => null);
+  await page.goto("/");
+  const heading = page.getByRole("heading", { name: /The collection/ });
+  await expect(heading).toContainText(/\d+ NFTs?/);
+  if (supply !== null) await expect(heading).toContainText(`${supply} NFT`);
+
+  // Fiche d'un NFT : proprietaire recoupe on-chain, aucun bouton d'echange
+  const first = (await (await page.request.get("/api/tokens?limit=1")).json()).tokens[0];
+  const owner = await pub.readContract({ address: OFFICIAL, abi: erc721Abi, functionName: "ownerOf", args: [BigInt(first.id)] });
+  expect(first.owner).toBe(owner);
+  await page.goto(`/nft/${first.id}`);
+  await expect(page.getByText("Owned by")).toBeVisible();
+  await expect(page.getByRole("link", { name: /Propose a trade|Offer this NFT/ })).toHaveCount(0);
+
+  // Recherche par numero
+  await page.goto("/");
+  await page.getByPlaceholder("Number, e.g. 421").fill(first.id);
+  await expect(page.getByRole("link", { name: new RegExp(`#${first.id}\\b`) }).first()).toBeVisible();
+});
+
+test("Wallet connecté : ses NFT visibles, aucune signature ni transaction demandée", async ({ as }) => {
+  const page = await as("alice", { chainIdHex: "0x1" });
+  await page.goto("/");
+  await connect(page);
+  const balance = await pub.readContract({ address: OFFICIAL, abi: erc721Abi, functionName: "balanceOf", args: [USERS.alice] });
+  await page.getByLabel("Only my NFTs").check();
+  await expect(page.getByRole("heading", { name: /The collection/ })).toContainText(`${balance} NFT`);
+  const forbidden = (await walletLog(page)).filter((l) => /^eth_sign|personal_sign|eth_sendTransaction/.test(l.method));
+  expect(forbidden).toEqual([]);
+});
+
+test("Toutes les pages d'échange sont fermées", async ({ page }) => {
+  for (const path of ["/propose", "/trades", "/admin", "/history", `/trades/0x${"ab".repeat(32)}`]) {
+    await page.goto(path);
+    await expect(page.getByText("Trading is not open yet", { exact: true }), path).toBeVisible();
+  }
+});
+
+test("L'API refuse toute opération d'échange", async ({ page }) => {
+  const create = await page.request.post("/api/offers", { data: { offer: {}, signature: "0x" } });
+  expect(create.status()).toBe(503);
+  const history = await page.request.get("/api/history");
+  expect(history.status()).toBe(503);
+  expect((await history.json()).error).toMatch(/view-only/);
+  const reset = await page.request.post("/api/dev/reset");
+  expect(reset.status()).toBe(404);
+});
