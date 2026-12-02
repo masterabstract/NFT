@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { erc721Abi, getAddress, isAddress, isHex, type Address, type Hex } from "viem";
-import { chainNow, publicClient, readMany, requireAddresses } from "./chain";
+import { chainNow, publicClient, readMany, requireAddresses, assertExchangeConsistent } from "./chain";
 import { trocExchangeAbi } from "../abi/TrocExchange";
 import { CHAIN_ID } from "../config";
 import {
@@ -79,6 +79,7 @@ export async function validateNewOffer(input: unknown): Promise<StoredOffer> {
   const offer: Offer = offerFromJson(parsed.data.offer);
   const signature = parsed.data.signature as Hex;
 
+  await assertExchangeConsistent();
   if (offer.collection !== collection) throw new HttpError(400, "This collection is not allowed");
   if (offer.maker === offer.taker) throw new HttpError(400, "You cannot send a trade offer to yourself");
   if (offer.makerEth > 0n && offer.takerEth > 0n) throw new HttpError(400, "ETH can only be added on one side of a trade");

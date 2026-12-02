@@ -1,5 +1,5 @@
 import { erc721Abi } from "viem";
-import { publicClient, requireCollection, lastReadPath } from "@/lib/server/chain";
+import { publicClient, requireCollection, lastReadPath, assertExchangeConsistent } from "@/lib/server/chain";
 import { firstTokenId, isEnumerable } from "@/lib/server/tokens";
 import { storeKind } from "@/lib/server/store";
 import { APP_ENV, CHAIN_ID, EXCHANGE_ADDRESS, OFFICIAL_COLLECTION_MAINNET, READ_ONLY, TRADING_ENABLED } from "@/lib/config";
@@ -29,7 +29,12 @@ export async function GET() {
       rpcMatches: rpcChainId === CHAIN_ID,
       block: block.toString(),
       collection: { address: collection, isOfficial: collection.toLowerCase() === OFFICIAL_COLLECTION_MAINNET.toLowerCase(), name, symbol, erc721, enumerable: await isEnumerable(), firstTokenId: (await firstTokenId()).toString() },
-      exchange: { address: exchange, deployed: !!exchangeCode && exchangeCode !== "0x" },
+      exchange: {
+        address: exchange,
+        deployed: !!exchangeCode && exchangeCode !== "0x",
+        // Le contrat d'echange pointe-t-il vers la bonne collection ? (null : pas de contrat)
+        consistent: exchange && TRADING_ENABLED ? await assertExchangeConsistent().then(() => true, () => false) : null,
+      },
       readOnly: READ_ONLY,
       opensea: { enabled: OPENSEA_ENABLED, lastError: openSeaError },
       tradingEnabled: TRADING_ENABLED,

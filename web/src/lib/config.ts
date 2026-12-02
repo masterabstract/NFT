@@ -20,11 +20,13 @@ export const CHAIN_ID = Number(process.env.NEXT_PUBLIC_CHAIN_ID ?? 11155111);
 export const OFFICIAL_COLLECTION_MAINNET = "0x49a102A0c04723739F601C158b5d13920aB59D4D" as const;
 
 /**
- * Mainnet = LECTURE SEULE dans cette version : galerie de la vraie collection, aucun echange,
- * aucune signature, aucune transaction. L'ouverture des echanges sur Mainnet exige une
- * validation explicite du porteur du projet ET une modification volontaire de ce fichier.
+ * Echanges REELS sur Mainnet (autorises par le porteur du projet le 2 decembre 2026).
+ * Double verrou : NEXT_PUBLIC_MAINNET_TRADING=true ET l'adresse du contrat d'echange deploye.
+ * Sans les deux, Mainnet reste en LECTURE SEULE (galerie, aucune signature ni transaction).
  */
-export const READ_ONLY = CHAIN_ID === 1;
+const MAINNET_EXCHANGE = optionalAddress(process.env.NEXT_PUBLIC_EXCHANGE_ADDRESS);
+export const MAINNET_TRADING = CHAIN_ID === 1 && process.env.NEXT_PUBLIC_MAINNET_TRADING === "true" && MAINNET_EXCHANGE !== null;
+export const READ_ONLY = CHAIN_ID === 1 && !MAINNET_TRADING;
 
 /**
  * Environnement affiche a l'ecran :
@@ -32,25 +34,28 @@ export const READ_ONLY = CHAIN_ID === 1;
  * - "demo-fork"        : copie locale de Mainnet, collection officielle (simulation)
  * - "testnet"          : Sepolia, vraies transactions sur un reseau de test (ETH sans valeur)
  * - "mainnet-readonly" : Ethereum Mainnet, collection officielle, consultation uniquement
+ * - "mainnet"          : Ethereum Mainnet, VRAIES transactions (vrai ETH, vrais dragons)
  */
-export type AppEnv = "demo" | "demo-fork" | "testnet" | "mainnet-readonly";
+export type AppEnv = "demo" | "demo-fork" | "testnet" | "mainnet-readonly" | "mainnet";
 export const APP_ENV: AppEnv = READ_ONLY
   ? "mainnet-readonly"
-  : process.env.NEXT_PUBLIC_APP_ENV === "demo-fork"
+  : MAINNET_TRADING
+    ? "mainnet"
+    : process.env.NEXT_PUBLIC_APP_ENV === "demo-fork"
     ? "demo-fork"
     : CHAIN_ID === 31337
       ? "demo"
       : "testnet";
 
 /** Collection autorisee. Sur Mainnet : toujours la collection officielle, quoi que dise .env. */
-export const COLLECTION_ADDRESS: Address | null = READ_ONLY
+export const COLLECTION_ADDRESS: Address | null = CHAIN_ID === 1
   ? OFFICIAL_COLLECTION_MAINNET
   : optionalAddress(process.env.NEXT_PUBLIC_COLLECTION_ADDRESS);
 
-/** Contrat TrocExchange. Toujours absent sur Mainnet (verrou de lecture seule). */
-export const EXCHANGE_ADDRESS: Address | null = READ_ONLY ? null : optionalAddress(process.env.NEXT_PUBLIC_EXCHANGE_ADDRESS);
+/** Contrat TrocExchange. Absent en lecture seule (verrou). */
+export const EXCHANGE_ADDRESS: Address | null = READ_ONLY ? null : MAINNET_EXCHANGE;
 
-export const COLLECTION_NAME = process.env.NEXT_PUBLIC_COLLECTION_NAME ?? (READ_ONLY ? "Official collection" : "Collection");
+export const COLLECTION_NAME = process.env.NEXT_PUBLIC_COLLECTION_NAME ?? (CHAIN_ID === 1 ? "Official collection" : "Collection");
 
 /**
  * Privy : identifiant d'application PUBLIC (gratuit sur https://dashboard.privy.io).

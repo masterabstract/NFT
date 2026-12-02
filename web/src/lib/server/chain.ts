@@ -29,6 +29,29 @@ export function requireAddresses(): { collection: Address; exchange: Address } {
   return { collection, exchange: EXCHANGE_ADDRESS };
 }
 
+/**
+ * Verifie (une fois, puis en cache) que le contrat d'echange configure pointe bien vers la
+ * collection configuree et sur le bon reseau. Protege contre une adresse collee par erreur.
+ */
+let exchangeChecked: Promise<void> | null = null;
+export function assertExchangeConsistent(): Promise<void> {
+  const { collection, exchange } = requireAddresses();
+  exchangeChecked ??= (async () => {
+    const [rpcChain, col] = await Promise.all([
+      publicClient.getChainId(),
+      publicClient.readContract({ address: exchange, abi: trocExchangeAbi, functionName: "COLLECTION" }).catch(() => null),
+    ]);
+    if (rpcChain !== chain.id) throw new ServiceUnavailableError(`The RPC is on chain ${rpcChain}, expected ${chain.id}. Fix RPC_URL.`);
+    if (!col || col.toLowerCase() !== collection.toLowerCase()) {
+      throw new ServiceUnavailableError("The configured exchange contract is not the Troc721 contract for this collection. Check NEXT_PUBLIC_EXCHANGE_ADDRESS.");
+    }
+  })().catch((e) => {
+    exchangeChecked = null; // nouvel essai au prochain appel
+    throw e;
+  });
+  return exchangeChecked;
+}
+
 let multicallBroken = false;
 /** Chemin de lecture utilise au dernier appel (expose pour les tests et l'administration). */
 export let lastReadPath: "multicall3" | "individual" | null = null;

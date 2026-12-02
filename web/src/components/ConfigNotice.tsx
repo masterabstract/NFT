@@ -9,6 +9,7 @@ const ENV_TEXT = {
   "demo-fork": "Demo: a local copy of Ethereum Mainnet with the official collection. Transactions are simulated locally; nothing is sent to Mainnet.",
   testnet: "Ethereum Sepolia (testnet): transactions are real but use test ETH with no value.",
   "mainnet-readonly": "Ethereum Mainnet, view only: browse the official collection. Trading is not open yet, so no signature or transaction can be made here.",
+  mainnet: "Ethereum Mainnet: trades here are real. They move real dragons and real ETH, and cannot be undone.",
 } as const;
 
 /** Bandeaux : environnement (toujours visible), configuration provisoire, mauvais reseau. */
@@ -24,7 +25,7 @@ export function ConfigNotice() {
       <p
         data-testid="env-banner"
         data-env={APP_ENV}
-        className={`px-5 py-2 text-center text-sm ${demo ? "bg-brass text-ink" : READ_ONLY ? "bg-ink-3 text-porcelain" : "bg-ink-2 text-mist"}`}
+        className={`px-5 py-2 text-center text-sm ${demo ? "bg-brass text-ink" : READ_ONLY ? "bg-ink-3 text-porcelain" : APP_ENV === "mainnet" ? "bg-[#4a2620] text-porcelain" : "bg-ink-2 text-mist"}`}
       >
         {demo && <strong className="mr-1 font-semibold">Demo environment.</strong>}
         {ENV_TEXT[APP_ENV]}

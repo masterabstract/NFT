@@ -9,16 +9,27 @@ import {TrocExchange} from "../src/TrocExchange.sol";
 ///   COLLECTION_ADDRESS  adresse de la collection ERC-721 autorisee (JAMAIS inventee)
 ///   TREASURY_ADDRESS    adresse qui recevra les commissions
 ///   OWNER_ADDRESS       administrateur (idealement un multisig Safe)
-/// SECURITE : ce script REFUSE Ethereum Mainnet (chainId 1). Un deploiement Mainnet
-/// necessite une validation explicite et une modification volontaire de ce script.
+/// SECURITE MAINNET (chainId 1), autorise par le porteur du projet le 2 decembre 2026 :
+///   - CONFIRM_MAINNET doit valoir exactement "JE-DEPLOIE-SUR-MAINNET" (aucun deploiement par erreur) ;
+///   - la collection doit etre la collection officielle 0x49a102A0c04723739F601C158b5d13920aB59D4D ;
+///   - tresorerie et owner ne peuvent pas etre l'adresse zero (verifie aussi par le contrat).
 contract Deploy is Script {
-    function run() external returns (TrocExchange ex) {
-        require(block.chainid != 1, "Mainnet bloque : validation explicite requise");
+    address constant OFFICIAL_COLLECTION = 0x49a102A0c04723739F601C158b5d13920aB59D4D;
 
+    function run() external returns (TrocExchange ex) {
         address collection = vm.envAddress("COLLECTION_ADDRESS");
         address treasury = vm.envAddress("TREASURY_ADDRESS");
         address owner = vm.envAddress("OWNER_ADDRESS");
         require(collection.code.length > 0, "COLLECTION_ADDRESS n'est pas un contrat sur ce reseau");
+        require(treasury != address(0) && owner != address(0), "TREASURY_ADDRESS et OWNER_ADDRESS obligatoires");
+
+        if (block.chainid == 1) {
+            require(
+                keccak256(bytes(vm.envOr("CONFIRM_MAINNET", string("")))) == keccak256("JE-DEPLOIE-SUR-MAINNET"),
+                "Mainnet : definir CONFIRM_MAINNET=JE-DEPLOIE-SUR-MAINNET pour confirmer"
+            );
+            require(collection == OFFICIAL_COLLECTION, "Mainnet : seule la collection officielle est autorisee");
+        }
 
         vm.startBroadcast();
         ex = new TrocExchange(collection, treasury, owner);

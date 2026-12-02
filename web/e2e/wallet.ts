@@ -12,11 +12,13 @@
 import { test as base, expect, type Page } from "@playwright/test";
 import { USERS, type User } from "./chain";
 
-function walletScript(address: string, chainIdHex: string) {
+function walletScript(address: string, chainIdHex: string, rpcChainIdHex: string) {
   return `(() => {
     const RPC = "http://127.0.0.1:8545";
     const KEY = "troc-e2e-connected";
     let chainId = ${JSON.stringify(chainIdHex)};
+    // Reseau reel de la chaine locale : le wallet refuse de signer s'il est sur un autre reseau.
+    const RPC_CHAIN = ${JSON.stringify(rpcChainIdHex)};
     const listeners = {};
     const emit = (ev, data) => (listeners[ev] || []).forEach((f) => f(data));
     window.__walletLog = [];
@@ -55,7 +57,7 @@ function walletScript(address: string, chainIdHex: string) {
             localStorage.removeItem(KEY);
             return null;
           default:
-            if (chainId !== "0x7a69" && (method === "eth_sendTransaction" || method.startsWith("eth_signTypedData"))) {
+            if (chainId !== RPC_CHAIN && (method === "eth_sendTransaction" || method.startsWith("eth_signTypedData"))) {
               const e = new Error("Test wallet: mauvais reseau"); e.code = 4901; throw e;
             }
             return forward(method, params);
@@ -73,7 +75,7 @@ function walletScript(address: string, chainIdHex: string) {
   })();`;
 }
 
-type Fixtures = { as: (user: User, opts?: { chainIdHex?: string }) => Promise<Page> };
+type Fixtures = { as: (user: User, opts?: { chainIdHex?: string; rpcChainIdHex?: string }) => Promise<Page> };
 
 export const test = base.extend<Fixtures>({
   as: async ({ browser }, provide) => {
@@ -81,7 +83,7 @@ export const test = base.extend<Fixtures>({
     await provide(async (user, opts) => {
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 } });
       contexts.push(ctx);
-      await ctx.addInitScript(walletScript(USERS[user], opts?.chainIdHex ?? "0x7a69"));
+      await ctx.addInitScript(walletScript(USERS[user], opts?.chainIdHex ?? "0x7a69", opts?.rpcChainIdHex ?? "0x7a69"));
       const page = await ctx.newPage();
       page.on("pageerror", (e) => console.log(`[${user}] erreur page :`, e.message));
       return page;

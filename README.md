@@ -15,7 +15,7 @@ Troc721 permet d'échanger des NFT ERC-721 d'**une seule collection** directemen
 - **connexion avec Privy** : MetaMask et autres wallets, WalletConnect, ou e-mail avec wallet intégré.
 
 **Collection officielle** : `0x49a102A0c04723739F601C158b5d13920aB59D4D` sur Ethereum Mainnet.
-**Sur Mainnet, le site est en lecture seule** : il affiche la vraie collection, mais aucun échange, aucune signature et aucune transaction ne sont possibles. Rien ne sera déployé sur Mainnet sans autorisation explicite.
+**Sur Mainnet**, le site est en lecture seule tant que les échanges ne sont pas ouverts volontairement (double verrou : `NEXT_PUBLIC_MAINNET_TRADING=true` et l'adresse du contrat déployé). Le porteur du projet a autorisé le déploiement Mainnet le 2 décembre 2026, sans passer par Sepolia : la marche à suivre est au §6 bis.
 
 > Nom « Troc721 » provisoire.
 
@@ -29,6 +29,7 @@ Troc721 permet d'échanger des NFT ERC-721 d'**une seule collection** directemen
 4 ter. [Activer la connexion Privy](#4-ter-activer-la-connexion-privy)
 5. [Copie locale de Mainnet avec la collection officielle](#5-copie-locale-de-mainnet-avec-la-collection-officielle)
 6. [Déployer sur Sepolia](#6-déployer-sur-sepolia)
+6 bis. [Déployer sur Mainnet (vraies transactions)](#6-bis-déployer-sur-mainnet-vraies-transactions)
 7. [Lancer les tests](#7-lancer-les-tests)
 8. [Fonctionnement détaillé](#8-fonctionnement-détaillé)
 9. [Mainnet : checklist avant validation](#9-mainnet--checklist-avant-validation)
@@ -219,6 +220,76 @@ Diagnostic à tout moment : http://localhost:3000/api/status (réseau, collectio
 
 > **Nouvelle version du contrat** : le passage aux espèces change le contrat (version 2). Un contrat déjà déployé en version 1 sur Sepolia ne fonctionne plus avec le site : il faut redéployer (étape 6), et réexécuter `web/supabase/schema.sql` (il ajoute les colonnes d'espèce).
 
+## 6 bis. Déployer sur Mainnet (vraies transactions)
+
+Choix du porteur du projet : **ton wallet personnel est à la fois administrateur et trésorerie**, la commission de 0,001 ETH est payée par la personne qui accepte. Conseil : un wallet **dédié** au site (idéalement sur une clé Ledger ou Trezor), pas celui de tous les jours. L'administration pourra être transférée plus tard à un Safe (`transferOwnership` puis `acceptOwnership`).
+
+Ce qui a été répété en local avant (chaîne qui se présente comme Mainnet, vrai script de déploiement) : le script refuse sans confirmation, refuse une autre collection, déploie ; puis enregistrement des espèces, offre, acceptation, commission versée à la trésorerie, historique (`bash web/e2e-mainnet/rehearsal.sh`, puis `npm run test:e2e:mainnet` : 5/5).
+
+**Coût indicatif** (frais de réseau, payés par ton wallet) : déploiement environ 2,15 millions de gas, soit environ 0,004 ETH à 2 gwei et 0,04 ETH à 20 gwei ; enregistrement des 16 espèces : une transaction de plus. Prévois environ **0,02 ETH** sur le wallet, et vérifie le prix du gas sur https://etherscan.io/gastracker avant.
+
+### Étape 1 : préparer le wallet dans Foundry (sans clé en clair)
+
+Dans PowerShell, dans le dossier du projet complet (celui de `nft-troc.zip`, qui contient `contracts/lib`) :
+```powershell
+cast wallet import troc-admin --interactive
+```
+Colle la clé privée du wallet dédié **dans ton terminal uniquement** (jamais dans un fichier ni dans une conversation), puis choisis un mot de passe. Elle est stockée chiffrée. Pour afficher l'adresse :
+```powershell
+cast wallet address --account troc-admin
+```
+
+### Étape 2 : simuler, puis déployer
+
+Remplace `TA_CLE` par ta clé Alchemy (gratuite sur https://dashboard.alchemy.com, application « Ethereum Mainnet ») et `TON_ADRESSE` par l'adresse affichée ci-dessus.
+```powershell
+cd contracts
+forge build
+$env:CONFIRM_MAINNET="JE-DEPLOIE-SUR-MAINNET"
+$env:COLLECTION_ADDRESS="0x49a102A0c04723739F601C158b5d13920aB59D4D"
+$env:TREASURY_ADDRESS="TON_ADRESSE"
+$env:OWNER_ADDRESS="TON_ADRESSE"
+$RPC="https://eth-mainnet.g.alchemy.com/v2/TA_CLE"
+
+# 1) Simulation : rien n'est envoye, le cout estime s'affiche
+forge script script/Deploy.s.sol --rpc-url $RPC --account troc-admin
+
+# 2) Deploiement reel (demande le mot de passe du wallet)
+forge script script/Deploy.s.sol --rpc-url $RPC --account troc-admin --broadcast
+```
+Note l'adresse affichée après « TrocExchange deploye : ». Sur https://etherscan.io, ouvre cette adresse et note le numéro de bloc de création.
+
+### Étape 3 : Supabase (stockage des offres, obligatoire)
+
+1. Crée un projet gratuit sur https://supabase.com.
+2. Menu **SQL Editor** : colle le contenu de `web/supabase/schema.sql`, clique **Run**.
+3. Menu **Project Settings > API** : copie la **Project URL** et la clé **service_role** (secrète).
+
+### Étape 4 : variables Vercel
+
+Dans Vercel, **Settings > Environment Variables**, ajoute ou modifie (modèle complet : `web/.env.mainnet.example`) :
+
+| Variable | Valeur |
+|---|---|
+| `NEXT_PUBLIC_CHAIN_ID` | `1` |
+| `NEXT_PUBLIC_MAINNET_TRADING` | `true` |
+| `NEXT_PUBLIC_EXCHANGE_ADDRESS` | l'adresse du contrat déployé |
+| `EXCHANGE_DEPLOY_BLOCK` | le numéro de bloc de création |
+| `SUPABASE_URL` | la Project URL |
+| `SUPABASE_SERVICE_ROLE_KEY` | la clé service_role |
+| `RPC_URL` | `https://eth-mainnet.g.alchemy.com/v2/TA_CLE` |
+| `NEXT_PUBLIC_RPC_URL` | `https://ethereum-rpc.publicnode.com` (jamais ta clé Alchemy ici) |
+| `OPENSEA_API_KEY` | ta clé OpenSea **corrigée** |
+
+Puis **Deployments > ⋯ > Redeploy** (les variables `NEXT_PUBLIC_` ne s'appliquent qu'après un nouveau build).
+
+### Étape 5 : vérifier, puis ouvrir
+
+1. Ouvre `https://ton-site.vercel.app/api/status`. Tu dois voir `"env":"mainnet"`, `"tradingEnabled":true`, `"exchange":{..."consistent":true}`, `"storage":"supabase"`, `"opensea":{"enabled":true,"lastError":null}`. Si une valeur diffère, ne va pas plus loin et envoie-moi ce texte.
+2. Connecte-toi au site avec le wallet administrateur, ouvre **Admin**, attends la liste complète des 16 espèces, clique **Register 16 species in the contract** et confirme dans le wallet.
+3. **Premier échange de test** entre deux de tes propres wallets, sans ETH ajouté : un dragon contre une espèce. Vérifie sur Etherscan que les deux dragons ont changé de main et que 0,001 ETH est arrivé sur le contrat (bouton **Pay out fees** pour le verser à ta trésorerie).
+4. En cas de problème : bouton **Pause trading** dans Admin. Les échanges s'arrêtent, mais chacun peut toujours annuler ses offres et retirer son dépôt.
+
 ## 7. Lancer les tests
 
 ```bash
@@ -258,14 +329,13 @@ La suite remet elle-même la blockchain locale à zéro à chaque lancement.
 
 **Administration** (owner du contrat) : liste officielle des espèces (enregistrer, retirer), pause et reprise, trésorerie, versement des commissions, masquage d'offres abusives. La pause n'empêche jamais un utilisateur d'annuler ou de retirer son dépôt.
 
-## 9. Mainnet : checklist avant validation
+## 9. Mainnet : ce qui a été fait et ce qui reste conseillé
 
-- [ ] `npm run test:fork` réussi avec la vraie collection.
-- [ ] Audit externe du contrat.
-- [ ] Owner = multisig Safe, trésorerie = adresse contrôlée.
-- [ ] Tests complets sur Sepolia avec plusieurs wallets réels (MetaMask, WalletConnect mobile).
-- [ ] Supabase en production, limitation de débit adaptée.
-- [ ] Ton **autorisation explicite**, puis modification volontaire de `contracts/script/Deploy.s.sol` et `web/src/lib/chains.ts`, qui bloquent Mainnet aujourd'hui.
+- [x] Autorisation explicite du porteur du projet (2 décembre 2026) ; verrous de `Deploy.s.sol` et du site remplacés par une confirmation obligatoire et un double verrou.
+- [x] Répétition générale locale du déploiement et d'un échange complet (`npm run test:e2e:mainnet`, 5/5).
+- [ ] Choix assumé du porteur : pas de Sepolia, pas d'audit externe, wallet personnel comme owner au lieu d'un Safe.
+- [ ] Conseillé : un premier échange de petite valeur entre deux de tes wallets, puis seulement ouvrir au public.
+- [ ] Conseillé plus tard : transférer l'administration à un Safe, audit externe.
 
 ## 10. Limites connues
 
