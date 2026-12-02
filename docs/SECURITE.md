@@ -33,6 +33,7 @@ Le site web et la base de données ne servent qu'à **afficher** et à **transpo
 ## Côté serveur
 
 - Aucune clé privée ni phrase de récupération n'est jamais demandée ni stockée.
+- OpenSea sert **uniquement à l'affichage** (noms, images, attributs). La propriété des NFT est toujours lue sur la blockchain, et le contrat la revérifie à l'exécution. Seules les images en HTTPS venant d'OpenSea sont gardées.
 - Secrets (`RPC_URL`, `SUPABASE_SERVICE_ROLE_KEY`) uniquement côté serveur (modules `server-only`).
 - Toute entrée est validée (zod), la signature revérifiée, la propriété relue on-chain.
 - Les changements de statut sont relus sur la blockchain (`/sync`), jamais crus sur parole.
