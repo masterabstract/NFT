@@ -7,7 +7,7 @@ import { useAccount, useBalance } from "wagmi";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEligible, useOffer, useTokens, post, type EligibleToken } from "@/lib/api";
 import { offerFromJson, STATUS_LABEL, ZERO_ADDRESS, declineMessage, type Offer } from "@/lib/offer";
-import { approveExchange, cancelOffer, executeOffer, isApproved, sign } from "@/lib/actions";
+import { approveToken, cancelOffer, executeOffer, isTokenApproved, sign } from "@/lib/actions";
 import { explainError } from "@/lib/errors";
 import { dragonLabel, formatDate, formatEth, shortAddress, timeLeft, txUrl } from "@/lib/format";
 import { CHAIN_ID, FEE_WEI } from "@/lib/config";
@@ -71,8 +71,8 @@ function OfferPage({ params }: { params: Promise<{ id: string }> }) {
   const accept = () =>
     run("accept", async () => {
       if (!me) return;
-      if (!(await isApproved(me))) await approveExchange();
       if (!chosen) return;
+      if (!(await isTokenApproved(me, BigInt(chosen.id)))) await approveToken(BigInt(chosen.id));
       await executeOffer(offer, stored.signature as Hex, BigInt(chosen.id), chosen.proof, me);
       return `Trade completed: you gave ${dragonLabel(chosen.id, chosen.rank)} and received ${label(offer.makerTokenId)}.`;
     });
@@ -166,7 +166,7 @@ function OfferPage({ params }: { params: Promise<{ id: string }> }) {
           </div>
         )}
         {active && iAmTaker && balance.data && balance.data.value < total && <p className="text-sm text-rust">Not enough ETH to accept.</p>}
-        {active && iAmTaker && <p className="text-xs text-mist">If needed, your wallet will first ask you to approve the exchange contract for your dragons (one time only). The contract checks on-chain that the dragon you give is a {speciesLabel}.</p>}
+        {active && iAmTaker && <p className="text-xs text-mist">Your wallet will first ask you to allow the exchange contract to move the dragon you give, and only that one. The contract checks on-chain that the dragon you give is a {speciesLabel}.</p>}
         {active && notMaker && allowedTaker && eligible.data && mySpecies.length === 0 && (
           <p className="text-sm text-mist">You need a {speciesLabel} to accept this offer. You do not own one with this wallet.</p>
         )}

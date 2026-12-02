@@ -3,7 +3,7 @@
  * Chaque assertion d'interface est recoupee par une lecture directe de la blockchain.
  * Les scenarios s'enchainent (meme blockchain) : ils tournent dans l'ordre.
  */
-import { parseEther, type Address } from "viem";
+import { erc721Abi, parseEther, type Address } from "viem";
 import { test, expect, connect, walletLog, userSwitchesWalletTo } from "./wallet";
 import { deployment, ownerOf, ownedBy, read, balance, increaseTime, gasPaidSince, pub, USERS, FEE } from "./chain";
 import { trocExchangeAbi } from "../src/lib/abi/TrocExchange";
@@ -131,6 +131,13 @@ test("3-4-5-6. Offre par espèce (mon Frost contre n'importe quel Thorn) avec ET
   expect(typed.message.taker).toBe("0x0000000000000000000000000000000000000000");
   expect(String(typed.message.takerEth)).toBe(parseEther("0.03").toString());
 
+  // Autorisation pour CE dragon seulement (approve), jamais pour toute la collection (setApprovalForAll).
+  const txData = (await walletLog(page)).filter((l) => l.method === "eth_sendTransaction").map((l) => String((l.params[0] as { data?: string }).data ?? ""));
+  expect(txData.some((d) => d.startsWith("0x095ea7b3"))).toBe(true); // approve(address,uint256)
+  expect(txData.some((d) => d.startsWith("0xa22cb465"))).toBe(false); // setApprovalForAll
+  expect(await pub.readContract({ address: collection, abi: erc721Abi, functionName: "getApproved", args: [2n] })).toBe(exchange);
+  expect(await pub.readContract({ address: collection, abi: erc721Abi, functionName: "isApprovedForAll", args: [USERS.alice, exchange] })).toBe(false);
+
   // Signer n'a rien transfere : NFT et ETH en place (seul le gas de l'autorisation a ete paye)
   expect(await ownerOf(2)).toBe(USERS.alice);
   expect(await read("accruedFees")).toBe(before.fees);
@@ -155,6 +162,8 @@ test("7-8. N'importe quel détenteur de l'espèce peut accepter ; exécution ato
   const feesBefore = (await read("accruedFees")) as bigint;
   await page.getByRole("button", { name: /Accept the trade/ }).click();
   await expect(page.getByText("Trade completed: you gave Token 29 and received Token 2.")).toBeVisible({ timeout: 60_000 });
+  const carolTx = (await walletLog(page)).filter((l) => l.method === "eth_sendTransaction").map((l) => String((l.params[0] as { data?: string }).data ?? ""));
+  expect(carolTx.some((d) => d.startsWith("0xa22cb465"))).toBe(false); // jamais "tous mes NFT"
 
   expect(await ownerOf(2)).toBe(USERS.carol);
   expect(await ownerOf(29)).toBe(USERS.alice);

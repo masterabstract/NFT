@@ -26,15 +26,32 @@ async function send(write: Promise<Hex>) {
   return hash;
 }
 
-export async function isApproved(owner: Address) {
+/**
+ * Le contrat d'echange peut-il deplacer CE dragon ? Vrai s'il est autorise pour ce dragon
+ * (approve) ou, pour les anciens utilisateurs, pour toute la collection (setApprovalForAll).
+ */
+export async function isTokenApproved(owner: Address, tokenId: bigint) {
   const { collection, exchange } = addrs();
-  return readContract(wagmiConfig, { address: collection, abi: erc721Abi, functionName: "isApprovedForAll", args: [owner, exchange] });
+  const [single, all] = await Promise.all([
+    readContract(wagmiConfig, { address: collection, abi: erc721Abi, functionName: "getApproved", args: [tokenId] }).catch(() => null),
+    readContract(wagmiConfig, { address: collection, abi: erc721Abi, functionName: "isApprovedForAll", args: [owner, exchange] }),
+  ]);
+  return all || (!!single && single.toLowerCase() === exchange.toLowerCase());
 }
 
-/** Autorise le contrat d'echange a transferer VOS NFT de cette collection, uniquement lors d'un echange signe. */
-export async function approveExchange() {
+/**
+ * Autorise le contrat d'echange a deplacer UN SEUL dragon (celui de l'echange), jamais toute la
+ * collection : demande bien moins risquee pour l'utilisateur, et non signalee comme un "drainer".
+ * L'autorisation disparait automatiquement des que le dragon change de main.
+ */
+export async function approveToken(tokenId: bigint) {
   const { collection, exchange } = addrs();
-  return send(writeContract(wagmiConfig, { address: collection, abi: erc721Abi, functionName: "setApprovalForAll", args: [exchange, true] }));
+  return send(writeContract(wagmiConfig, { address: collection, abi: erc721Abi, functionName: "approve", args: [exchange, tokenId] }));
+}
+
+export async function isApprovedForAll(owner: Address) {
+  const { collection, exchange } = addrs();
+  return readContract(wagmiConfig, { address: collection, abi: erc721Abi, functionName: "isApprovedForAll", args: [owner, exchange] });
 }
 
 export async function revokeExchange() {

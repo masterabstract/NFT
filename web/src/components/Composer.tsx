@@ -10,7 +10,7 @@ import { GridSkeleton } from "./Gallery";
 import { COLLECTION_ADDRESS, FEE_WEI, TRADING_ENABLED, CHAIN_ID, ethFeeOf } from "@/lib/config";
 import { dragonLabel, formatEth, parseEthInput, shortAddress } from "@/lib/format";
 import { offerToJson, randomSalt, hashOffer, type Offer, offerFromJson, ZERO_ADDRESS } from "@/lib/offer";
-import { approveExchange, chainTime, depositEth, isApproved, readDeposit, readNonce, signOffer } from "@/lib/actions";
+import { approveToken, chainTime, depositEth, isTokenApproved, readDeposit, readNonce, signOffer } from "@/lib/actions";
 import { explainError } from "@/lib/errors";
 
 type EthMode = "none" | "give" | "ask";
@@ -115,7 +115,7 @@ export function Composer() {
     setError(null);
     setBusy(true);
     const s: Step[] = [
-      { label: "Approve the exchange contract for your dragons", state: "todo" },
+      { label: "Allow the exchange contract to move this dragon only", state: "todo" },
       ...(makerEth > 0n ? [{ label: `Deposit the ${formatEth(makerEth)} ETH you are adding`, state: "todo" as const }] : []),
       { label: "Sign the offer (free)", state: "todo" },
       { label: "Publish the offer", state: "todo" },
@@ -129,7 +129,7 @@ export function Composer() {
     setSteps(s);
     try {
       advance("doing");
-      if (!(await isApproved(address))) await approveExchange();
+      if (!(await isTokenApproved(address, BigInt(give)))) await approveToken(BigInt(give));
       advance("done");
 
       if (makerEth > 0n) {
