@@ -5,11 +5,11 @@ import Link from "next/link";
 import { use, useState } from "react";
 import { useAccount, useBalance } from "wagmi";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEligible, useOffer, useTokens, post, type EligibleToken } from "@/lib/api";
-import { offerFromJson, STATUS_LABEL, ZERO_ADDRESS, declineMessage, type Offer } from "@/lib/offer";
-import { approveToken, cancelOffer, executeOffer, isTokenApproved, sign } from "@/lib/actions";
+import { useOfferEligible, useOffer, useTokens, post, type EligibleToken } from "@/lib/api";
+import { offerFromJson, STATUS_LABEL, ZERO_ADDRESS, declineMessage, tokensLabel, wantLabel, wantsLabel, type Offer, type StoredWant } from "@/lib/offer";
+import { approveToken, cancelOffer, executeOffer, sign, tokensNeedingApproval } from "@/lib/actions";
 import { explainError } from "@/lib/errors";
-import { dragonLabel, formatDate, formatEth, shortAddress, timeLeft, txUrl } from "@/lib/format";
+import { formatDate, formatEth, shortAddress, timeLeft, txUrl } from "@/lib/format";
 import { CHAIN_ID, FEE_WEI } from "@/lib/config";
 import { Button, Notice, StatusPill } from "@/components/ui";
 import { TokenCard, TokenThumb } from "@/components/TokenCard";
@@ -24,32 +24,35 @@ function OfferPage({ params }: { params: Promise<{ id: string }> }) {
   const { data, isLoading, error, refetch } = useOffer(id);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ tone: "error" | "success"; text: string } | null>(null);
-  const [pick, setPick] = useState<string | null>(null);
+  const [picks, setPicks] = useState<(string | null)[] | null>(null);
 
   const stored = data?.offer;
   const offer: Offer | null = stored ? offerFromJson(stored.offer) : null;
-  const ids = offer ? [offer.makerTokenId.toString(), ...(stored?.filledTokenId ? [stored.filledTokenId] : [])] : [];
+  const ids = offer ? [...offer.makerTokenIds.map(String), ...(stored?.filledTokenIds ?? [])] : [];
   const tokens = useTokens({ ids }, ids.length > 0);
   const notMaker = !!address && !!offer && address !== offer.maker;
-  // Mes dragons de l'espece demandee (avec la preuve a donner au contrat).
-  const eligible = useEligible(offer?.speciesRoot, address, notMaker && stored?.status === "active");
+  // Pour chaque dragon demande : mes dragons qui conviennent (avec la preuve a donner au contrat).
+  const eligible = useOfferEligible(stored?.id, address, notMaker && stored?.status === "active" && (stored?.wants.length ?? 0) > 0);
   const balance = useBalance({ address });
   const tokenById = new Map((tokens.data?.tokens ?? []).map((t) => [t.id, t]));
-  const label = (id: string | bigint) => dragonLabel(id, tokenById.get(String(id))?.rank ?? data?.ranks?.[String(id)]);
 
   if (isLoading) return <p className="text-mist">Loading…</p>;
   if (error || !stored || !offer) return <Notice tone="error">{(error as Error)?.message ?? "Offer not found"}</Notice>;
 
   const me = address;
   const iAmMaker = me === offer.maker;
-  const mySpecies: EligibleToken[] = eligible.data?.tokens ?? [];
+  const wants = stored.wants ?? [];
+  const slots: EligibleToken[][] = eligible.data?.slots ?? wants.map(() => []);
   const allowedTaker = offer.taker === ZERO_ADDRESS || offer.taker === me;
-  const iAmTaker = !!me && !iAmMaker && allowedTaker && mySpecies.length > 0;
-  const chosen = mySpecies.find((t) => t.id === pick) ?? mySpecies[0];
-  const speciesLabel = stored.speciesLabel ?? "species";
+  const canFill = wants.length === 0 || !!eligible.data?.suggestion;
+  const iAmTaker = !!me && !iAmMaker && allowedTaker && (wants.length === 0 || !!eligible.data) && canFill;
+  const chosen = picks ?? eligible.data?.suggestion ?? wants.map(() => null);
+  const chosenOk = chosen.every((c) => !!c) && new Set(chosen).size === chosen.length;
   const active = stored.status === "active";
   const total = offer.takerEth + FEE_WEI;
   const wrongChain = chainId !== CHAIN_ID;
+  const giveSummary = tokensLabel(offer.makerTokenIds);
+  const wantSummary = wantsLabel(wants);
 
   async function run(label: string, fn: () => Promise<string | void>) {
     setBusy(label);
@@ -61,6 +64,7 @@ function OfferPage({ params }: { params: Promise<{ id: string }> }) {
       await refetch();
       qc.invalidateQueries({ queryKey: ["tokens"] });
       qc.invalidateQueries({ queryKey: ["offers"] });
+      qc.invalidateQueries({ queryKey: ["eligible"] });
     } catch (e) {
       setMsg({ tone: "error", text: explainError(e) });
     } finally {
@@ -70,11 +74,12 @@ function OfferPage({ params }: { params: Promise<{ id: string }> }) {
 
   const accept = () =>
     run("accept", async () => {
-      if (!me) return;
-      if (!chosen) return;
-      if (!(await isTokenApproved(me, BigInt(chosen.id)))) await approveToken(BigInt(chosen.id));
-      await executeOffer(offer, stored.signature as Hex, BigInt(chosen.id), chosen.proof, me);
-      return `Trade completed: you gave ${dragonLabel(chosen.id, chosen.rank)} and received ${label(offer.makerTokenId)}.`;
+      if (!me || !chosenOk) return;
+      const mine = chosen.map((c) => BigInt(c!));
+      const proofs = chosen.map((c, k) => slots[k].find((t) => t.id === c)!.proof);
+      for (const t of await tokensNeedingApproval(me, mine)) await approveToken(t);
+      await executeOffer(offer, stored.signature as Hex, mine, proofs, me);
+      return `Trade completed: you gave ${tokensLabel(mine)} and received ${giveSummary}.`;
     });
 
   const decline = () =>
@@ -105,20 +110,22 @@ function OfferPage({ params }: { params: Promise<{ id: string }> }) {
       <p className="mt-1 text-sm text-mist">
         Created {formatDate(stored.createdAt)}
         {active && `, expires in ${timeLeft(offer.expiry)}`}
-        {offer.taker !== ZERO_ADDRESS ? `, sent to ${offer.taker === me ? "you" : shortAddress(offer.taker)} only` : `, open to every ${speciesLabel} holder`}
+        {offer.taker !== ZERO_ADDRESS ? `, sent to ${offer.taker === me ? "you" : shortAddress(offer.taker)} only` : ", open to everyone who owns the requested dragons"}
       </p>
       {stored.message && <blockquote className="mt-4 max-w-xl border-l-2 border-brass/50 pl-4 text-porcelain/90">{stored.message}</blockquote>}
 
       <div className="mt-8 grid gap-4 lg:grid-cols-[minmax(0,1fr)_17rem_minmax(0,1fr)]">
-        {iAmTaker ? (
-          <PickSide label={speciesLabel} tokens={mySpecies} chosen={chosen?.id ?? null} onPick={setPick} />
+        {iAmTaker && wants.length > 0 ? (
+          <PickSide wants={wants} slots={slots} chosen={chosen} onPick={(k, v) => setPicks(chosen.map((c, x) => (x === k ? v : c)))} />
+        ) : iAmTaker ? (
+          <WantsSide title="You give" wants={wants} filled={null} tokens={tokenById} />
         ) : (
-          <Side title={iAmMaker ? "You give" : `${shortAddress(offer.maker)} offers`} ids={[offer.makerTokenId]} tokens={tokenById} note={stored.makerSpecies ?? undefined} />
+          <Side title={iAmMaker ? "You give" : `${shortAddress(offer.maker)} offers`} ids={offer.makerTokenIds} tokens={tokenById} />
         )}
         <Balance
           viewer={iAmMaker ? "maker" : iAmTaker ? "taker" : "spectator"}
-          giveLabel={iAmTaker ? (chosen ? dragonLabel(chosen.id, chosen.rank) : "?") : label(offer.makerTokenId)}
-          getLabel={iAmTaker ? label(offer.makerTokenId) : `any ${speciesLabel}`}
+          giveLabel={iAmTaker ? tokensLabel(chosen.map((c) => c ?? "?")) : giveSummary}
+          getLabel={iAmTaker ? giveSummary : wantSummary}
           makerEth={offer.makerEth}
           takerEth={offer.takerEth}
         >
@@ -135,9 +142,9 @@ function OfferPage({ params }: { params: Promise<{ id: string }> }) {
           </dl>
         </Balance>
         {iAmTaker ? (
-          <Side title="You get" ids={[offer.makerTokenId]} tokens={tokenById} note={stored.makerSpecies ?? undefined} />
+          <Side title="You get" ids={offer.makerTokenIds} tokens={tokenById} />
         ) : (
-          <SpeciesSide title={iAmMaker ? "You get" : "In exchange for"} label={speciesLabel} filled={stored.filledTokenId} tokens={tokenById} />
+          <WantsSide title={iAmMaker ? "You get" : "In exchange for"} wants={wants} filled={stored.filledTokenIds} tokens={tokenById} />
         )}
       </div>
 
@@ -158,7 +165,7 @@ function OfferPage({ params }: { params: Promise<{ id: string }> }) {
 
         {active && iAmTaker && (
           <div className="flex flex-wrap gap-3">
-            <Button variant="primary" onClick={accept} busy={busy === "accept"} disabled={!!busy || wrongChain || data.issues.length > 0 || (balance.data ? balance.data.value < total : false)}>
+            <Button variant="primary" onClick={accept} busy={busy === "accept"} disabled={!!busy || wrongChain || !chosenOk || data.issues.length > 0 || (balance.data ? balance.data.value < total : false)}>
               Accept the trade ({formatEth(total)} ETH)
             </Button>
             <Link href={counterHref} className="rounded-full border border-line px-5 py-2.5 text-[15px] hover:border-mist">Make a counter-offer</Link>
@@ -166,9 +173,10 @@ function OfferPage({ params }: { params: Promise<{ id: string }> }) {
           </div>
         )}
         {active && iAmTaker && balance.data && balance.data.value < total && <p className="text-sm text-rust">Not enough ETH to accept.</p>}
-        {active && iAmTaker && <p className="text-xs text-mist">Your wallet will first ask you to allow the exchange contract to move the dragon you give, and only that one. The contract checks on-chain that the dragon you give is a {speciesLabel}.</p>}
-        {active && notMaker && allowedTaker && eligible.data && mySpecies.length === 0 && (
-          <p className="text-sm text-mist">You need a {speciesLabel} to accept this offer. You do not own one with this wallet.</p>
+        {active && iAmTaker && wants.length > 0 && !chosenOk && <p className="text-sm text-rust">Pick a different dragon for each line.</p>}
+        {active && iAmTaker && wants.length > 0 && <p className="text-xs text-mist">Your wallet will first ask you to allow the exchange contract to move each dragon you give, and only those. The contract checks on-chain that each dragon matches what the author asked for.</p>}
+        {active && notMaker && allowedTaker && eligible.data && !canFill && (
+          <p className="text-sm text-mist">To accept, you need a different dragon for each requested line ({wantSummary}). This wallet does not have them.</p>
         )}
         {active && notMaker && !allowedTaker && <p className="text-sm text-mist">This counter-offer is reserved for {shortAddress(offer.taker)}.</p>}
 
@@ -215,33 +223,54 @@ function Row({ k, v, strong }: { k: string; v: string; strong?: boolean }) {
 
 type ThumbMap = Map<string, { id: string; image: string | null; name: string; rank?: number | null }>;
 
-/** Cote "espece" : n'importe quel dragon de l'espece ; une fois l'echange fait, le dragon recu. */
-function SpeciesSide({ title, label, filled, tokens }: { title: string; label: string; filled: string | null; tokens: ThumbMap }) {
-  const t = filled ? tokens.get(filled) ?? { id: filled, image: null, name: `Token ${filled}` } : null;
+/** Dragons demandes ; une fois l'echange fait, les dragons recus. */
+function WantsSide({ title, wants, filled, tokens }: { title: string; wants: StoredWant[]; filled: string[] | null; tokens: ThumbMap }) {
   return (
     <section className="rounded-pan border border-line bg-ink-2/70 p-4" aria-label={title}>
       <h2 className="mb-3 font-display text-lg font-semibold">{title}</h2>
-      <p className="font-display text-3xl font-bold text-brass">Any {label}</p>
-      <p className="mt-1 text-sm text-mist">Any holder of a {label} can accept with the dragon of their choice.</p>
-      {t && (
+      {wants.length === 0 && <p className="text-sm text-mist">No dragon.</p>}
+      <ul className="space-y-2">
+        {wants.map((w, k) => (
+          <li key={k} className="rounded-xl border border-line px-3 py-2">
+            <p className={w.kind === "token" ? "token-number text-xl" : "font-display text-lg font-semibold text-brass"}>{wantLabel(w)}</p>
+            {w.kind === "traits" && <p className="text-xs text-mist">{w.count} dragon{w.count > 1 ? "s" : ""} qualify</p>}
+          </li>
+        ))}
+      </ul>
+      {filled && filled.length > 0 && (
         <div className="mt-4">
-          <p className="mb-2 text-sm text-mist">Dragon received:</p>
-          <Link href={`/nft/${t.id}`}><TokenThumb token={t} /></Link>
+          <p className="mb-2 text-sm text-mist">Dragons received:</p>
+          <div className="flex flex-wrap gap-3">
+            {filled.map((f) => {
+              const t = tokens.get(f) ?? { id: f, image: null, name: `Token ${f}` };
+              return <Link key={f} href={`/nft/${f}`}><TokenThumb token={t} /></Link>;
+            })}
+          </div>
         </div>
       )}
     </section>
   );
 }
 
-/** Pour la personne qui accepte : choix du dragon de l'espece qu'elle donne. */
-function PickSide({ label, tokens, chosen, onPick }: { label: string; tokens: EligibleToken[]; chosen: string | null; onPick: (id: string) => void }) {
+/** Pour la personne qui accepte : un dragon different pour chaque dragon demande. */
+function PickSide({ wants, slots, chosen, onPick }: { wants: StoredWant[]; slots: EligibleToken[][]; chosen: (string | null)[]; onPick: (slot: number, id: string) => void }) {
   return (
     <section className="rounded-pan border border-line bg-ink-2/70 p-4" aria-label="You give">
       <h2 className="mb-1 font-display text-lg font-semibold">You give</h2>
-      <p className="mb-3 text-sm text-mist">Choose which of your {label} dragons you hand over.</p>
-      <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={`Your ${label} dragons`}>
-        {tokens.map((t) => (
-          <TokenCard key={t.id} token={{ ...t, owner: null, attributes: [] }} compact selected={chosen === t.id} onToggle={() => onPick(t.id)} />
+      <p className="mb-3 text-sm text-mist">Choose one of your dragons for each line. Each dragon can only be used once.</p>
+      <div className="max-h-[32rem] space-y-4 overflow-y-auto pr-1">
+        {wants.map((w, k) => (
+          <div key={k}>
+            <p className="mb-1.5 text-sm"><span className="text-mist">{k + 1}.</span> {wantLabel(w)}</p>
+            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={`Dragon for ${wantLabel(w)}`}>
+              {slots[k].map((t) => {
+                const usedElsewhere = chosen.some((c, x) => x !== k && c === t.id);
+                return (
+                  <TokenCard key={t.id} token={{ ...t, owner: null, attributes: [] }} compact selected={chosen[k] === t.id} disabled={usedElsewhere} onToggle={() => onPick(k, t.id)} />
+                );
+              })}
+            </div>
+          </div>
         ))}
       </div>
     </section>

@@ -35,8 +35,8 @@ export default function AboutPage() {
       <header>
         <h1 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">About Pocket Dragons Swap</h1>
         <p className="mt-3 text-lg text-mist">
-          A community swap desk for Pocket Dragons: offer one of your dragons for any dragon of another species, wallet to wallet, in a single
-          transaction. Your dragons never leave your wallet until the trade happens.
+          A community swap desk for Pocket Dragons: offer one or several of your dragons for one or several others (a precise dragon, or any dragon
+          with the traits you choose), with ETH on top if you like, wallet to wallet, in a single transaction. Your dragons never leave your wallet until the trade happens.
         </p>
       </header>
 
@@ -78,11 +78,11 @@ export default function AboutPage() {
       </section>
 
       <section aria-labelledby="species">
-        <h2 id="species" className="font-display text-2xl font-semibold">Official species list</h2>
+        <h2 id="species" className="font-display text-2xl font-semibold">Species in the collection</h2>
         <p className="mt-3 leading-relaxed text-mist">
-          Each species is read from the “{species.data?.trait ?? "species"}” trait of every dragon. Registering a species writes the fingerprint of its
-          list of dragons (a Merkle root) into the contract: from then on, the contract itself checks that a dragon belongs to the species requested in
-          an offer. Removing a species makes the offers asking for it impossible to execute.
+          Offers can ask for dragons by Species, Origin, Outfit Color or Tier, alone or combined, or for a precise dragon. When you sign an offer, the
+          list of dragons that match your choice is turned into a fingerprint (a Merkle root) that is part of your signature: the contract itself checks
+          that every dragon you receive is on that list. The list is taken when you sign and does not change afterwards.
         </p>
         {species.data && !species.data.complete && (
           <p className="mt-3 text-sm text-mist" role="status">
@@ -97,7 +97,6 @@ export default function AboutPage() {
                   <th className="py-2 font-normal">Species</th>
                   <th className="py-2 font-normal">Dragons</th>
                   <th className="py-2 font-normal">Fingerprint</th>
-                  <th className="py-2 font-normal">In the contract</th>
                 </tr>
               </thead>
               <tbody>
@@ -106,13 +105,12 @@ export default function AboutPage() {
                     <td className="py-2.5 font-display font-semibold">{s.label}</td>
                     <td className="py-2.5 tabular">{s.count}</td>
                     <td className="py-2.5 font-mono text-xs text-mist" title={s.root}>{shortAddress(s.root)}</td>
-                    <td className="py-2.5">{s.registered ? <span className="text-verdigris">Registered</span> : <span className="text-mist">Not registered yet</span>}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
             {species.data.withoutSpecies > 0 && (
-              <p className="mt-2 text-sm text-mist">{species.data.withoutSpecies} special dragons have no species and cannot be traded here.</p>
+              <p className="mt-2 text-sm text-mist">{species.data.withoutSpecies} special dragons have no species. They can still be traded, by number or by their other traits.</p>
             )}
           </div>
         )}
@@ -128,9 +126,9 @@ export default function AboutPage() {
         </p>
         <p className="mt-4 font-medium">What this site asks, and what it never asks</p>
         <ul className="mt-2 space-y-2 leading-relaxed text-mist">
-          <li><span className="text-porcelain">One dragon at a time.</span> You only allow the exchange contract to move the dragon of your trade, never all your NFTs.</li>
-          <li><span className="text-porcelain">A readable signature.</span> Your offer signature shows the dragon you give, the species you want, the ETH amounts and the expiry. Signing is free and moves nothing.</li>
-          <li><span className="text-porcelain">Both sides or nothing.</span> The contract swaps the two dragons in one transaction, or cancels everything.</li>
+          <li><span className="text-porcelain">One dragon at a time.</span> You only allow the exchange contract to move the dragons of your trade, one by one, never all your NFTs.</li>
+          <li><span className="text-porcelain">A readable signature.</span> Your offer signature shows the dragons you give, the fingerprint of the dragons you want, the ETH amounts and the expiry. Signing is free and moves nothing.</li>
+          <li><span className="text-porcelain">Both sides or nothing.</span> The contract swaps all the dragons in one transaction, or cancels everything.</li>
           <li><span className="text-porcelain">Never your recovery phrase or private key.</span> No real site will ever ask for them.</li>
         </ul>
         <p className="mt-4 leading-relaxed text-mist">
@@ -140,7 +138,7 @@ export default function AboutPage() {
       </section>
 
       <p className="text-sm text-mist">
-        <Link href="/" className="underline underline-offset-2 hover:text-porcelain">Back to the species</Link>
+        <Link href="/" className="underline underline-offset-2 hover:text-porcelain">Back to the gallery</Link>
       </p>
     </div>
   );

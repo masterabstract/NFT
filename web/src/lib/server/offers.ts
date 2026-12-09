@@ -13,19 +13,18 @@ import {
   offerTypes,
   SIGNED_ACTION_TTL_SECONDS,
   ZERO_ADDRESS,
+  MAX_PER_SIDE,
   type Offer,
   type OfferStatus,
   type StoredOffer,
 } from "../offer";
 import { getStore } from "./store";
 import { getHistory, type ChainEvent } from "./history";
-import { getCatalog, ownsSpecies, registeredRoots } from "./species";
+import { HttpError } from "./httpError";
+import { assign, candidatesFor, resolveWant } from "./sets";
+import { tokensOfOwner } from "./tokens";
 
-export class HttpError extends Error {
-  constructor(public status: number, message: string) {
-    super(message);
-  }
-}
+export { HttpError };
 
 const uintString = z.string().regex(/^\d{1,78}$/, "integer expected");
 const address = z.string().refine((a) => isAddress(a), "invalid address");
@@ -34,8 +33,8 @@ export const offerJsonSchema = z.object({
   collection: address,
   maker: address,
   taker: address,
-  makerTokenId: uintString,
-  speciesRoot: z.string().regex(/^0x[0-9a-fA-F]{64}$/, "invalid species"),
+  makerTokenIds: z.array(uintString).max(MAX_PER_SIDE),
+  wantRoots: z.array(z.string().regex(/^0x[0-9a-fA-F]{64}$/, "invalid root")).max(MAX_PER_SIDE),
   makerEth: uintString,
   takerEth: uintString,
   expiry: uintString,
@@ -43,8 +42,15 @@ export const offerJsonSchema = z.object({
   salt: uintString,
 });
 
+const wantSchema = z.union([
+  z.object({ kind: z.literal("token"), tokenId: uintString }),
+  z.object({ kind: z.literal("traits"), traits: z.record(z.string().max(40), z.string().max(60)) }),
+]);
+
 export const createOfferSchema = z.object({
   offer: offerJsonSchema,
+  /** Description de chaque dragon demande, dans l'ordre de offer.wantRoots. */
+  wants: z.array(wantSchema).max(MAX_PER_SIDE),
   signature: z.string().refine((s) => isHex(s) && s.length >= 132 && s.length <= 4000, "invalid signature"),
   parentId: z.string().regex(/^0x[0-9a-fA-F]{64}$/).nullable().optional(),
   message: z.string().max(280).nullable().optional(),
@@ -100,23 +106,37 @@ export async function validateNewOffer(input: unknown): Promise<StoredOffer> {
   });
   if (!valid) throw new HttpError(400, "Invalid signature");
 
-  // Espece demandee : doit etre connue ET enregistree dans le contrat (liste officielle).
-  const catalog = await getCatalog();
-  const species = catalog.byRoot.get(offer.speciesRoot);
-  if (!species && !catalog.complete) throw new HttpError(503, "The species list is still loading. Please try again in a minute.");
-  if (!species) throw new HttpError(400, "Unknown species");
-  const reg = await registeredRoots([offer.speciesRoot]);
-  if (!reg?.get(offer.speciesRoot)) throw new HttpError(400, `The species ${species.label} is not open for trading yet`);
+  // Forme de l'echange (memes regles que le contrat).
+  const nGive = offer.makerTokenIds.length;
+  const nWant = offer.wantRoots.length;
+  if (nGive + nWant === 0) throw new HttpError(400, "An offer needs at least one dragon");
+  if (new Set(offer.makerTokenIds.map(String)).size !== nGive) throw new HttpError(400, "The same dragon is given twice");
+  if (parsed.data.wants.length !== nWant) throw new HttpError(400, "Each requested dragon needs a description");
+
+  // Chaque dragon demande : la description doit donner EXACTEMENT l'ensemble signe.
+  const resolved = [];
+  for (let i = 0; i < nWant; i++) {
+    const r = await resolveWant(parsed.data.wants[i]);
+    if (r.root.toLowerCase() !== offer.wantRoots[i].toLowerCase()) {
+      throw new HttpError(400, "The requested dragons have changed since you prepared the offer. Please sign again.");
+    }
+    resolved.push(r);
+  }
 
   const state = await onchainState(id, offer.maker);
   if (state.filled) throw new HttpError(409, "This offer has already been executed");
   if (state.cancelled) throw new HttpError(409, "This offer has been cancelled");
   if (state.nonce !== offer.nonce) throw new HttpError(400, "Outdated nonce: your previous offers were cancelled");
 
-  const [makerOwner] = await owners([offer.makerTokenId]);
-  if (makerOwner !== offer.maker) throw new HttpError(400, `You do not own dragon #${offer.makerTokenId}`);
-  if (offer.taker !== ZERO_ADDRESS && !(await ownsSpecies(offer.speciesRoot, offer.taker))) {
-    throw new HttpError(400, `The recipient does not own any ${species.label}`);
+  const makerOwners = await owners(offer.makerTokenIds);
+  makerOwners.forEach((o, i) => {
+    if (o !== offer.maker) throw new HttpError(400, `You do not own dragon #${offer.makerTokenIds[i]}`);
+  });
+
+  const wants = resolved.map((r) => ({ ...r.spec, root: r.root, count: r.count, tokenIds: r.tokenIds }));
+  const draft = { offer: parsed.data.offer, wants } as unknown as StoredOffer;
+  if (offer.taker !== ZERO_ADDRESS && nWant > 0 && !assign(candidatesFor(draft, await tokensOfOwner(offer.taker)))) {
+    throw new HttpError(400, "The recipient does not own the dragons you are asking for");
   }
 
   if (offer.makerEth > 0n) {
@@ -134,9 +154,10 @@ export async function validateNewOffer(input: unknown): Promise<StoredOffer> {
     const refreshed = await refreshStatus(parent, true);
     if (refreshed.status !== "active") throw new HttpError(409, "The original offer is no longer active");
     const p = offerFromJson(parent.offer);
-    // La contre-offre doit venir d'une personne qui pouvait accepter (detenteur de l'espece
-    // demandee, ou destinataire designe) et viser l'auteur de l'offre d'origine.
-    const isCounterparty = p.taker !== ZERO_ADDRESS ? p.taker === offer.maker : await ownsSpecies(p.speciesRoot, offer.maker);
+    // La contre-offre doit venir d'une personne qui pouvait accepter (qui detient de quoi remplir
+    // les dragons demandes, ou destinataire designe) et viser l'auteur de l'offre d'origine.
+    const isCounterparty =
+      p.taker !== ZERO_ADDRESS ? p.taker === offer.maker : !!assign(candidatesFor(parent, await tokensOfOwner(offer.maker)));
     if (!isCounterparty) throw new HttpError(403, "Only someone who can accept an offer can counter it");
     if (offer.taker !== p.maker) throw new HttpError(400, "A counter-offer must be sent to the author of the original offer");
   }
@@ -148,9 +169,8 @@ export async function validateNewOffer(input: unknown): Promise<StoredOffer> {
     signature,
     status: "active",
     parentId,
-    speciesLabel: species.label,
-    makerSpecies: catalog.byToken.get(offer.makerTokenId.toString())?.label ?? null,
-    filledTokenId: null,
+    wants,
+    filledTokenIds: null,
     message: parsed.data.message?.trim() || null,
     hidden: false,
     txHash: null,
@@ -160,10 +180,10 @@ export async function validateNewOffer(input: unknown): Promise<StoredOffer> {
 }
 
 /** Retrouve la transaction d'execution dans les evenements on-chain. */
-async function findExecution(id: Hex): Promise<{ txHash: Hex; takerTokenId: string } | null> {
+async function findExecution(id: Hex): Promise<{ txHash: Hex; takerTokenIds: string[] } | null> {
   const { events } = await getHistory({ kinds: ["executed"], limit: 100000 }).catch(() => ({ events: [] as ChainEvent[] }));
   const e = events.find((x) => x.kind === "executed" && x.offerHash === id);
-  return e && e.kind === "executed" ? { txHash: e.txHash, takerTokenId: e.takerTokenId } : null;
+  return e && e.kind === "executed" ? { txHash: e.txHash, takerTokenIds: e.takerTokenIds } : null;
 }
 
 /** Derniere relecture on-chain de chaque offre : evite de relire la chaine a chaque visite. */
@@ -187,18 +207,18 @@ export async function refreshStatus(s: StoredOffer, force = false): Promise<Stor
   const st = await onchainState(s.id, o.maker);
   let status: OfferStatus = s.status;
   let txHash = s.txHash;
-  let filledTokenId = s.filledTokenId ?? null;
+  let filledTokenIds = s.filledTokenIds ?? null;
   if (st.filled) {
     status = "executed";
-    if (!txHash || !filledTokenId) {
+    if (!txHash || !filledTokenIds) {
       const ex = await findExecution(s.id);
       txHash = txHash ?? ex?.txHash ?? null;
-      filledTokenId = filledTokenId ?? ex?.takerTokenId ?? null;
+      filledTokenIds = filledTokenIds ?? ex?.takerTokenIds ?? null;
     }
   } else if (st.cancelled || st.nonce !== o.nonce) status = "cancelled";
   else if ((await chainNow()) > o.expiry && (status === "active" || status === "countered")) status = "expired";
-  if (status !== s.status || txHash !== s.txHash || filledTokenId !== (s.filledTokenId ?? null)) {
-    return (await getStore().update(s.id, { status, txHash, filledTokenId })) ?? s;
+  if (status !== s.status || txHash !== s.txHash || JSON.stringify(filledTokenIds) !== JSON.stringify(s.filledTokenIds ?? null)) {
+    return (await getStore().update(s.id, { status, txHash, filledTokenIds })) ?? s;
   }
   return s;
 }
@@ -208,19 +228,23 @@ export async function executability(s: StoredOffer): Promise<string[]> {
   const issues: string[] = [];
   const { collection, exchange } = requireAddresses();
   const o = offerFromJson(s.offer);
-  const [owner] = await owners([o.makerTokenId]);
-  if (owner !== o.maker) issues.push(`The author no longer owns dragon #${o.makerTokenId}`);
-  const approved = await publicClient.readContract({ address: collection, abi: erc721Abi, functionName: "isApprovedForAll", args: [o.maker, exchange] });
-  if (!approved) {
-    const single = await publicClient.readContract({ address: collection, abi: erc721Abi, functionName: "getApproved", args: [o.makerTokenId] }).catch(() => null);
-    if (!single || getAddress(single) !== exchange) issues.push("The author has revoked the exchange contract approval");
+  const own = await owners(o.makerTokenIds);
+  own.forEach((w, i) => {
+    if (w !== o.maker) issues.push(`The author no longer owns dragon #${o.makerTokenIds[i]}`);
+  });
+  if (o.makerTokenIds.length) {
+    const all = await publicClient.readContract({ address: collection, abi: erc721Abi, functionName: "isApprovedForAll", args: [o.maker, exchange] });
+    if (!all) {
+      const singles = await readMany<Address>(o.makerTokenIds.map((id) => ({ address: collection, abi: erc721Abi, functionName: "getApproved", args: [id] })));
+      singles.forEach((a, i) => {
+        if (!a || getAddress(a) !== exchange) issues.push(`The author has not allowed the exchange to move dragon #${o.makerTokenIds[i]}`);
+      });
+    }
   }
   if (o.makerEth > 0n) {
     const dep = await publicClient.readContract({ address: exchange, abi: trocExchangeAbi, functionName: "deposits", args: [o.maker] });
     if (dep < o.makerEth) issues.push("The author's ETH deposit no longer covers the added ETH");
   }
-  const reg = await registeredRoots([o.speciesRoot]);
-  if (!reg?.get(o.speciesRoot)) issues.push("The requested species has been removed from the official list");
   return issues;
 }
 
@@ -244,7 +268,7 @@ export async function declineOffer(id: Hex, signer: string, timestamp: number, s
   if (fresh.status !== "active") throw new HttpError(409, "This offer is no longer active");
   const o = offerFromJson(s.offer);
   const who = getAddress(signer);
-  // Une offre ouverte a toute l'espece ne se refuse pas (on l'ignore) : seule une offre adressee
+  // Une offre ouverte a tous ne se refuse pas (on l'ignore) : seule une offre adressee
   // a un wallet precis (contre-offre) peut etre refusee, par ce wallet.
   if (o.taker === ZERO_ADDRESS) throw new HttpError(400, "Open offers cannot be declined, they simply stay available to other holders");
   if (o.taker !== who) throw new HttpError(403, "Only the recipient can decline this offer");

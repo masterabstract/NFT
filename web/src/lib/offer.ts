@@ -1,16 +1,16 @@
 import { hashStruct, type Address, type Hex, getAddress } from "viem";
 
 /**
- * Representation d'une offre, IDENTIQUE a TrocExchange.Offer.
+ * Representation d'une offre, IDENTIQUE a TrocExchange.Offer (version 3).
  * Le type EIP-712 ci-dessous doit rester strictement aligne sur OFFER_TYPEHASH du contrat
  * (un test le verifie : src/lib/offer.test.ts + test d'integration).
  */
 export type Offer = {
   collection: Address;
   maker: Address;
-  taker: Address; // 0x000... = offre ouverte a tout detenteur de l'espece demandee
-  makerTokenId: bigint; // dragon precis donne par l'auteur
-  speciesRoot: Hex; // espece demandee (racine de Merkle enregistree dans le contrat)
+  taker: Address; // 0x000... = offre ouverte a toute personne qui remplit les emplacements demandes
+  makerTokenIds: bigint[]; // dragons precis donnes par l'auteur (0 a 10)
+  wantRoots: Hex[]; // un ensemble de dragons acceptables par dragon demande (0 a 10)
   makerEth: bigint;
   takerEth: bigint;
   expiry: bigint;
@@ -23,8 +23,8 @@ export type OfferJson = {
   collection: string;
   maker: string;
   taker: string;
-  makerTokenId: string;
-  speciesRoot: string;
+  makerTokenIds: string[];
+  wantRoots: string[];
   makerEth: string;
   takerEth: string;
   expiry: string;
@@ -33,14 +33,15 @@ export type OfferJson = {
 };
 
 export const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000" as Address;
+export const MAX_PER_SIDE = 10;
 
 export const offerTypes = {
   Offer: [
     { name: "collection", type: "address" },
     { name: "maker", type: "address" },
     { name: "taker", type: "address" },
-    { name: "makerTokenId", type: "uint256" },
-    { name: "speciesRoot", type: "bytes32" },
+    { name: "makerTokenIds", type: "uint256[]" },
+    { name: "wantRoots", type: "bytes32[]" },
     { name: "makerEth", type: "uint256" },
     { name: "takerEth", type: "uint256" },
     { name: "expiry", type: "uint256" },
@@ -50,7 +51,7 @@ export const offerTypes = {
 } as const;
 
 export function offerDomain(chainId: number, exchange: Address) {
-  return { name: "TrocExchange", version: "2", chainId, verifyingContract: exchange } as const;
+  return { name: "TrocExchange", version: "3", chainId, verifyingContract: exchange } as const;
 }
 
 /** Identifiant de l'offre = struct hash EIP-712 (egal a TrocExchange.hashOffer). */
@@ -63,8 +64,8 @@ export function offerToJson(o: Offer): OfferJson {
     collection: o.collection,
     maker: o.maker,
     taker: o.taker,
-    makerTokenId: o.makerTokenId.toString(),
-    speciesRoot: o.speciesRoot.toLowerCase(),
+    makerTokenIds: o.makerTokenIds.map(String),
+    wantRoots: o.wantRoots.map((r) => r.toLowerCase()),
     makerEth: o.makerEth.toString(),
     takerEth: o.takerEth.toString(),
     expiry: o.expiry.toString(),
@@ -78,14 +79,29 @@ export function offerFromJson(j: OfferJson): Offer {
     collection: getAddress(j.collection),
     maker: getAddress(j.maker),
     taker: getAddress(j.taker),
-    makerTokenId: BigInt(j.makerTokenId),
-    speciesRoot: j.speciesRoot.toLowerCase() as Hex,
+    makerTokenIds: j.makerTokenIds.map(BigInt),
+    wantRoots: j.wantRoots.map((r) => r.toLowerCase() as Hex),
     makerEth: BigInt(j.makerEth),
     takerEth: BigInt(j.takerEth),
     expiry: BigInt(j.expiry),
     nonce: BigInt(j.nonce),
     salt: BigInt(j.salt),
   };
+}
+
+/**
+ * Description d'un dragon demande : un dragon precis, ou une combinaison de traits
+ * (traits vides = n'importe quel dragon echangeable). Le serveur en deduit l'ensemble de
+ * numeros acceptables et sa racine de Merkle, que l'auteur signe.
+ */
+export type WantSpec = { kind: "token"; tokenId: string } | { kind: "traits"; traits: Record<string, string> };
+/** Emplacement stocke : la description, sa racine et le nombre de dragons acceptables. */
+export type StoredWant = WantSpec & { root: Hex; count: number };
+
+export function wantLabel(w: WantSpec): string {
+  if (w.kind === "token") return `#${w.tokenId}`;
+  const parts = Object.entries(w.traits).map(([k, v]) => `${k}: ${v}`);
+  return parts.length ? parts.join(", ") : "Any dragon";
 }
 
 /** Sel aleatoire cryptographique (256 bits). */
@@ -113,12 +129,10 @@ export type StoredOffer = {
   signature: Hex;
   status: OfferStatus;
   parentId: Hex | null;
-  /** Nom de l'espece demandee (rempli par le serveur, affichage uniquement). */
-  speciesLabel: string | null;
-  /** Espece du dragon donne par l'auteur (affichage uniquement). */
-  makerSpecies: string | null;
-  /** Dragon donne par la personne qui a accepte (lu dans l'evenement on-chain). */
-  filledTokenId: string | null;
+  /** Emplacements demandes, dans l'ordre de offer.wantRoots (affichage et preuves). */
+  wants: StoredWant[];
+  /** Dragons donnes par la personne qui a accepte (lus dans l'evenement on-chain). */
+  filledTokenIds: string[] | null;
   message: string | null;
   hidden: boolean;
   txHash: Hex | null;
@@ -134,3 +148,21 @@ export function adminMessage(action: string, id: string, timestamp: number) {
   return `Pocket Dragons Swap admin: ${action} ${id}\nTimestamp: ${timestamp}`;
 }
 export const SIGNED_ACTION_TTL_SECONDS = 600;
+
+/** "#12 + #40" ; "nothing" si vide. */
+export function tokensLabel(ids: (string | bigint)[]): string {
+  return ids.length ? ids.map((i) => `#${i}`).join(" + ") : "nothing";
+}
+
+/** Resume des dragons demandes : "#137 + 2 x Species: Acid" ; "nothing" si vide. */
+export function wantsLabel(wants: WantSpec[]): string {
+  if (!wants.length) return "nothing";
+  const groups: { label: string; n: number }[] = [];
+  for (const w of wants) {
+    const label = wantLabel(w);
+    const g = groups.find((x) => x.label === label);
+    if (g) g.n++;
+    else groups.push({ label, n: 1 });
+  }
+  return groups.map((g) => (g.n > 1 ? `${g.n} x ${g.label}` : g.label)).join(" + ");
+}

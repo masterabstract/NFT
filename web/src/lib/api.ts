@@ -1,6 +1,6 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
-import type { StoredOffer } from "./offer";
+import type { StoredOffer, WantSpec } from "./offer";
 
 export type Attribute = { trait_type: string; value: string };
 export type Token = { id: string; owner: `0x${string}` | null; name: string; image: string | null; attributes: Attribute[]; openseaUrl?: string | null; rank?: number | null };
@@ -40,8 +40,8 @@ export function useTokens(p: TokenParams, enabled = true) {
   });
 }
 
-export type SpeciesInfo = { label: string; root: `0x${string}`; count: number; sampleId: string; image: string | null; registered: boolean | null; owned?: boolean; mine?: MyDragon[] };
-export type SpeciesCatalog = { trait: string; complete: boolean; indexed: number; total: number; withoutSpecies: number; species: SpeciesInfo[] };
+export type SpeciesInfo = { label: string; root: `0x${string}`; count: number; sampleId: string; image: string | null; owned?: boolean; mine?: MyDragon[] };
+export type SpeciesCatalog = { trait: string; complete: boolean; indexed: number; total: number; withoutSpecies: number; species: SpeciesInfo[]; unsorted?: MyDragon[] };
 
 /** Especes de la collection (+ celles que possede `owner`). */
 export function useSpecies(owner?: string, enabled = true) {
@@ -54,14 +54,31 @@ export function useSpecies(owner?: string, enabled = true) {
   });
 }
 
-export type EligibleToken = { id: string; name: string; image: string | null; rank: number | null; proof: `0x${string}`[] };
-/** Mes dragons qui appartiennent a l'espece demandee, avec la preuve a fournir au contrat. */
-export function useEligible(root?: string, owner?: string, enabled = true) {
-  const url = `/api/species/eligible?root=${root}&owner=${owner}`;
+export type TraitInfo = { name: string; values: { value: string; count: number }[] };
+/** Traits utilisables pour demander des dragons, avec leurs valeurs. */
+export function useTraits(enabled = true) {
+  return useQuery({
+    queryKey: ["traits"],
+    queryFn: () => get<{ complete: boolean; indexed: number; total: number; traits: TraitInfo[] }>("/api/traits"),
+    refetchInterval: (q) => (q.state.data && !q.state.data.complete ? 5000 : false),
+    enabled,
+  });
+}
+
+export type WantPreview = WantSpec & { root: `0x${string}`; count: number; sample: string[] };
+/** Racine a signer et nombre de dragons acceptes pour chaque dragon demande. */
+export function previewWants(wants: WantSpec[]) {
+  return post<{ wants: WantPreview[] }>("/api/sets/preview", { wants });
+}
+
+export type EligibleToken = { id: string; name: string; image: string | null; proof: `0x${string}`[] };
+/** Pour chaque dragon demande par une offre : mes dragons qui conviennent (avec preuve). */
+export function useOfferEligible(id?: string, owner?: string, enabled = true) {
+  const url = `/api/offers/${id}/eligible?owner=${owner}`;
   return useQuery({
     queryKey: ["eligible", url],
-    queryFn: () => get<{ species: { label: string; root: string; count: number }; tokens: EligibleToken[] }>(url),
-    enabled: enabled && !!root && !!owner,
+    queryFn: () => get<{ slots: EligibleToken[][]; suggestion: string[] | null }>(url),
+    enabled: enabled && !!id && !!owner,
   });
 }
 
@@ -71,7 +88,7 @@ export function speciesOfToken(t: { attributes: Attribute[] } | undefined, trait
   return a?.value.trim() || null;
 }
 
-export function useOffers(params: { address?: string; role?: "maker" | "taker" | "any"; status?: string; tokenId?: string; species?: string }, enabled = true) {
+export function useOffers(params: { address?: string; role?: "maker" | "taker" | "any"; status?: string; tokenId?: string; fits?: string }, enabled = true) {
   const sp = new URLSearchParams();
   Object.entries(params).forEach(([k, v]) => v && sp.set(k, v));
   return useQuery({

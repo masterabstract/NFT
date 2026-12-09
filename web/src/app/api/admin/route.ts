@@ -1,5 +1,6 @@
 import { isHex, type Hex } from "viem";
 import { getStore } from "@/lib/server/store";
+import { publicOffer } from "@/lib/server/sets";
 import { verifyAdmin } from "@/lib/server/offers";
 import { json, handleError, rateLimit, readJson } from "@/lib/server/http";
 
@@ -16,7 +17,7 @@ export async function GET() {
       total: all.length,
       hidden: all.filter((o) => o.hidden).length,
       byStatus,
-      recent: all.slice(0, 50),
+      recent: all.slice(0, 50).map(publicOffer),
     });
   } catch (e) {
     return handleError(e);
@@ -39,7 +40,7 @@ export async function POST(req: Request) {
     await verifyAdmin(action, id, String(signer), Number(timestamp), signature as Hex);
     const offer = await getStore().update(id as Hex, { hidden: action === "hide" });
     if (!offer) return json({ error: "Offer not found" }, 404);
-    return json({ offer });
+    return json({ offer: publicOffer(offer) });
   } catch (e) {
     return handleError(e);
   }

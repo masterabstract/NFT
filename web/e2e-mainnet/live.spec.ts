@@ -39,24 +39,16 @@ test("Configuration : Mainnet, échanges ouverts, contrat cohérent avec la coll
   await expect(page.getByTestId("env-banner")).toContainText("trades here are real");
 });
 
-test("Admin : enregistrement des espèces dans le contrat", async ({ as }) => {
-  const page = await as("owner", opts);
-  await page.goto("/admin");
-  await connect(page);
-  await expect(page.getByTestId("species-row")).toHaveCount(4);
-  await page.getByRole("button", { name: "Register 4 species in the contract" }).click();
-  await expect(page.getByText("4 species registered in the contract.")).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByTestId("species-row").filter({ hasText: "Registered" })).toHaveCount(4);
-});
-
 test("Alice propose son #1 (Ember) contre n'importe quel Moss, en demandant 0,01 ETH", async ({ as }) => {
   const page = await as("alice", opts);
   await page.goto("/propose");
   await connect(page);
-  await page.getByRole("radio", { name: "Give species Ember", exact: true }).click();
-  // Deux Ember : choix du dragon precis (#1 424 = jeton 1)
-  await page.getByRole("radiogroup", { name: "Your Ember dragons" }).getByRole("checkbox", { name: rank(1), exact: true }).click();
-  await page.getByRole("radio", { name: "Species Moss", exact: true }).click();
+  // Deux Ember : ouverture du groupe puis choix du dragon precis (jeton 1)
+  await page.locator('section[aria-label="You give"]').getByRole("button", { name: /^Ember\b/ }).click();
+  await page.getByRole("group", { name: "Your Ember dragons" }).getByRole("checkbox", { name: rank(1), exact: true }).click();
+  // Demande : n'importe quel Moss (trait "species" lu sur OpenSea)
+  await page.getByRole("combobox", { name: "Species", exact: true }).selectOption("Moss");
+  await page.getByRole("button", { name: "Ask for one of these" }).click();
   await page.getByRole("radio", { name: "I ask" }).click();
   await page.getByPlaceholder("0.05").fill("0.01");
   await page.getByRole("button", { name: "Sign and publish the offer" }).click();
@@ -71,7 +63,7 @@ test("Bob accepte avec un de ses Moss : échange réel, 0,001 ETH à la trésore
   await page.goto(offerUrl);
   await connect(page);
   await expect(page.getByText("0.011 ETH + gas")).toBeVisible();
-  await page.getByRole("radiogroup", { name: "Your Moss dragons" }).getByRole("checkbox", { name: rank(11), exact: true }).click();
+  await page.getByRole("radiogroup", { name: "Dragon for Species: Moss" }).getByRole("checkbox", { name: rank(11), exact: true }).click();
   const aliceBefore = await pub.getBalance({ address: USERS.alice as Address });
   const feesBefore = await pub.readContract({ address: EXCHANGE, abi: trocExchangeAbi, functionName: "accruedFees" });
   await page.getByRole("button", { name: /Accept the trade/ }).click();
@@ -92,7 +84,7 @@ test("Admin : versement des commissions à la trésorerie, historique on-chain",
   await expect(page.getByText("Fees paid out to the treasury.")).toBeVisible({ timeout: 60_000 });
   expect(await pub.readContract({ address: EXCHANGE, abi: trocExchangeAbi, functionName: "accruedFees" })).toBe(0n);
   const after = await pub.getBalance({ address: USERS.owner as Address });
-  expect(after > before - parseEther("0.0005")).toBe(true); // +0,001 ETH moins le gas
+  expect(after > before - parseEther("0.0005")).toBe(true); // +0,0011 ETH moins le gas
   await page.goto("/history");
   await expect(page.getByText("Trade").first()).toBeVisible();
   await expect(page.getByText(rank(1)).first()).toBeVisible();

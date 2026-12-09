@@ -81,13 +81,13 @@ export async function signOffer(offer: Offer): Promise<Hex> {
 }
 
 /** Simule d'abord (aucun gas perdu si l'offre n'est plus valide), puis execute. */
-export async function executeOffer(offer: Offer, signature: Hex, takerTokenId: bigint, proof: Hex[], account: Address) {
+export async function executeOffer(offer: Offer, signature: Hex, takerTokenIds: bigint[], proofs: Hex[][], account: Address) {
   const { request } = await simulateContract(wagmiConfig, {
     account,
     address: addrs().exchange,
     abi: trocExchangeAbi,
     functionName: "executeOffer",
-    args: [offer, signature, takerTokenId, proof],
+    args: [offer, signature, takerTokenIds, proofs],
     value: offer.takerEth + FEE_WEI,
   });
   return send(writeContract(wagmiConfig, request));
@@ -115,12 +115,11 @@ export async function adminSetTreasury(t: Address) {
   return send(writeContract(wagmiConfig, { address: addrs().exchange, abi: trocExchangeAbi, functionName: "setTreasury", args: [t] }));
 }
 
-/** Enregistre des especes dans le contrat (liste officielle). Owner du contrat uniquement. */
-export async function adminRegisterSpecies(roots: Hex[], labels: string[], counts: bigint[]) {
-  return send(writeContract(wagmiConfig, { address: addrs().exchange, abi: trocExchangeAbi, functionName: "registerSpecies", args: [roots, labels, counts] }));
-}
-export async function adminRevokeSpecies(root: Hex) {
-  return send(writeContract(wagmiConfig, { address: addrs().exchange, abi: trocExchangeAbi, functionName: "revokeSpecies", args: [root] }));
+/** Dragons du wallet que le contrat ne peut pas encore deplacer (a autoriser un par un). */
+export async function tokensNeedingApproval(owner: Address, tokenIds: bigint[]) {
+  if (!tokenIds.length || (await isApprovedForAll(owner))) return [];
+  const ok = await Promise.all(tokenIds.map((id) => isTokenApproved(owner, id)));
+  return tokenIds.filter((_, i) => !ok[i]);
 }
 
 /**

@@ -2,7 +2,7 @@ import type { Hex } from "viem";
 import { getStore } from "@/lib/server/store";
 import { executability, refreshStatus } from "@/lib/server/offers";
 import { json, handleError } from "@/lib/server/http";
-import { ranksFor } from "@/lib/server/tokens";
+import { publicOffer } from "@/lib/server/sets";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +15,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     const s = await store.get(id as Hex);
     if (!s) return json({ error: "Offer not found" }, 404);
     const offer = await refreshStatus(s, true);
-    const issues = offer.status === "active" ? await executability(offer) : [];
+    const issues = offer.status === "active" || offer.status === "countered" ? await executability(offer) : [];
 
     // Fil de negociation : remonte les parents, puis les contre-offres directes.
     const thread = [];
@@ -25,8 +25,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
       cur = cur.parentId ? await store.get(cur.parentId) : null;
     }
     const counters = await store.list({ parentId: offer.id });
-    const ids = [offer, ...thread, ...counters].flatMap((o) => [o.offer.makerTokenId, ...(o.filledTokenId ? [o.filledTokenId] : [])]);
-    return json({ offer, issues, thread, counters, ranks: await ranksFor(ids) });
+    return json({ offer: publicOffer(offer), issues, thread: thread.map(publicOffer), counters: counters.map(publicOffer), ranks: {} });
   } catch (e) {
     return handleError(e);
   }

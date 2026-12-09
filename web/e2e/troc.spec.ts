@@ -13,30 +13,48 @@ test.describe.configure({ mode: "serial" });
 type Page = import("@playwright/test").Page;
 const SPECIES = ["Ember", "Frost", "Moss", "Storm", "Tide", "Dune", "Ash", "Bloom", "Shade", "Spark", "Stone", "Mist", "Thorn", "Gale", "Glow", "Rust"];
 const speciesOfId = (id: number) => SPECIES[(id - 1) % 16];
-const giveCard = (page: Page, id: number) => page.getByRole("radio", { name: `Give species ${speciesOfId(id)}`, exact: true });
-/** "Je donne" : je choisis l'espece, puis le dragon precis si j'en ai plusieurs de cette espece. */
+const giveSection = (page: Page) => page.locator('section[aria-label="You give"]');
+const groupButton = (page: Page, species: string) => giveSection(page).getByRole("button", { name: new RegExp(`^${species}\\b`) });
+/** "Je donne" : j'ouvre le groupe de l'espece puis je coche le dragon precis. */
 async function pickGive(page: Page, id: number) {
-  await giveCard(page, id).click();
-  const several = page.getByRole("radiogroup", { name: `Your ${speciesOfId(id)} dragons` });
-  if (await several.count()) await several.getByRole("checkbox", { name: `#${id}`, exact: true }).click();
+  const group = page.getByRole("group", { name: `Your ${speciesOfId(id)} dragons` });
+  if (!(await group.isVisible())) await groupButton(page, speciesOfId(id)).click();
+  await group.getByRole("checkbox", { name: `#${id}`, exact: true }).click();
   await expectGive(page, id);
 }
 async function expectGive(page: Page, id: number) {
-  await expect(giveCard(page, id)).toHaveAttribute("aria-checked", "true");
-  await expect(page.locator('section[aria-label="You give"] header')).toContainText(`#${id}`);
+  await expect(page.getByRole("button", { name: `Remove dragon ${id}` })).toBeVisible();
 }
-const speciesCard = (page: import("@playwright/test").Page, label: string) => page.getByRole("radio", { name: `Species ${label}`, exact: true });
+const requested = (page: Page) => page.getByRole("list", { name: "Requested dragons" });
+/** "Je demande" : par traits (avec quantite) ou un dragon precis. */
+async function askTraits(page: Page, traits: Record<string, string>, qty = 1) {
+  await page.getByRole("radio", { name: "By traits" }).click();
+  for (const [k, v] of Object.entries(traits)) await page.getByRole("combobox", { name: k, exact: true }).selectOption(v);
+  if (qty > 1) await page.getByRole("spinbutton", { name: "How many dragons" }).fill(String(qty));
+  const btn = page.getByRole("button", { name: qty > 1 ? `Ask for ${qty} of these` : "Ask for one of these" });
+  await expect(btn).toBeEnabled();
+  await btn.click();
+}
+async function askToken(page: Page, id: number) {
+  await page.getByRole("radio", { name: "A precise dragon" }).click();
+  await page.getByRole("textbox", { name: "Dragon number" }).fill(String(id));
+  await expect(page.getByText("This dragon exists.")).toBeVisible();
+  await page.getByRole("button", { name: "Ask for this dragon" }).click();
+}
 
 /*
- * Collection de test (blockchain remise a zero) : espece = (id - 1) modulo 16.
+ * Collection de test (blockchain remise a zero, src/lib/mockArt.ts) :
+ *   Species = (id - 1) modulo 16 ; Origin = [Volcano, Glacier, Forest][id modulo 3]
  *   Alice #1..#12  : Ember Frost Moss Storm Tide Dune Ash Bloom Shade Spark Stone Mist
  *   Bob   #13..#24 : Thorn Gale Glow Rust Ember Frost Moss Storm Tide Dune Ash Bloom
  *   Carol #25..#36 : Shade Spark Stone Mist Thorn Gale Glow Rust Ember Frost Moss Storm
  */
-async function compose(page: import("@playwright/test").Page, opts: { give: number; species: string; eth?: { mode: "I add" | "I ask"; amount: string } }) {
+type Compose = { give: number[]; traits?: Record<string, string>; qty?: number; token?: number; eth?: { mode: "I add" | "I ask"; amount: string } };
+async function compose(page: Page, opts: Compose) {
   await page.goto("/propose");
-  await pickGive(page, opts.give);
-  await speciesCard(page, opts.species).click();
+  for (const id of opts.give) await pickGive(page, id);
+  if (opts.traits) await askTraits(page, opts.traits, opts.qty);
+  if (opts.token) await askToken(page, opts.token);
   if (opts.eth) {
     await page.getByRole("radio", { name: opts.eth.mode }).click();
     await page.getByPlaceholder("0.05").fill(opts.eth.amount);
@@ -46,9 +64,9 @@ async function compose(page: import("@playwright/test").Page, opts: { give: numb
   return page.url();
 }
 
-async function speciesRoot(page: import("@playwright/test").Page, label: string): Promise<`0x${string}`> {
-  const j = await (await page.request.get("/api/species")).json();
-  return j.species.find((s: { label: string }) => s.label === label).root;
+async function setRoot(page: Page, want: Record<string, unknown>): Promise<string> {
+  const j = await (await page.request.post("/api/sets/preview", { data: { wants: [want] } })).json();
+  return j.wants[0].root.toLowerCase();
 }
 
 const offers: Record<string, string> = {};
@@ -77,8 +95,8 @@ test("1b. Mauvais réseau : changement demandé à la connexion, puis blocage si
   // L'utilisateur repasse sur Mainnet dans son wallet : tout doit etre bloque.
   await userSwitchesWalletTo(page, "0x1");
   await expect(page.getByTestId("wrong-network")).toBeVisible();
+  await expect(requested(page)).toContainText("Species: Thorn"); // lien ?species=Thorn
   await pickGive(page, 1);
-  await expect(speciesCard(page, "Thorn")).toHaveAttribute("aria-checked", "true");
   await expect(page.getByRole("button", { name: "Sign and publish the offer" })).toBeDisabled();
   await page.getByRole("button", { name: "Switch to the right network" }).click();
   await expect(page.getByTestId("wrong-network")).toHaveCount(0);
@@ -91,9 +109,9 @@ test("2. NFT du wallet : exactement ceux détenus on-chain", async ({ as }) => {
   await connect(page);
   const onchain = await ownedBy("alice");
   const mySpecies = [...new Set(onchain.map(speciesOfId))];
-  // Une carte par espece possedee (pas une carte par NFT)
-  await expect(page.getByRole("radiogroup", { name: "Species you give" }).getByRole("radio")).toHaveCount(mySpecies.length);
-  for (const id of onchain) await expect(giveCard(page, id)).toBeVisible();
+  // Un groupe par espece possedee (pas une carte par NFT), chacun avec ses dragons
+  await expect(giveSection(page).locator("button[aria-expanded]")).toHaveCount(mySpecies.length);
+  for (const id of onchain) await expect(groupButton(page, speciesOfId(id))).toBeVisible();
   // Galerie : une carte par espece (16), et mes dragons regroupes par espece
   await page.goto("/");
   await expect(page.getByRole("article", { name: /^Species / })).toHaveCount(16);
@@ -108,16 +126,22 @@ test("2. NFT du wallet : exactement ceux détenus on-chain", async ({ as }) => {
   expect(status.readPath).toBe("multicall3"); // meme chemin de lecture que Sepolia / Mainnet
 });
 
-test("3-4-5-6. Offre par espèce (mon Frost contre n'importe quel Thorn) avec ETH demandé, signée en EIP-712, sans transfert", async ({ as }) => {
+test("3-4-5-6. Offre 2 contre 1 par trait (#2 + #3 contre n'importe quel Thorn) avec ETH demandé, signée en EIP-712, sans transfert", async ({ as }) => {
   const { exchange, collection } = deployment();
   const page = await as("alice");
   await page.goto("/");
   await connect(page);
-  // Les 16 especes sont proposees, avec leur effectif.
+  // Les 4 traits d'echange sont proposes, avec leurs valeurs et effectifs.
   await page.goto("/propose");
-  await expect(page.getByRole("radiogroup", { name: "Species you want" }).getByRole("radio")).toHaveCount(16);
+  for (const t of ["Species", "Origin", "Outfit Color", "Tier"]) await expect(page.getByRole("combobox", { name: t, exact: true })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Species", exact: true }).locator("option")).toHaveCount(17); // Any + 16
+  // Aperçu en direct : combinaison de deux traits
+  await page.getByRole("combobox", { name: "Species", exact: true }).selectOption("Ember");
+  await page.getByRole("combobox", { name: "Origin", exact: true }).selectOption("Forest");
+  await expect(page.getByText("1 dragon matches.")).toBeVisible();
+
   const before = { a: await balance(USERS.alice), fees: await read("accruedFees") };
-  offers.main = await compose(page, { give: 2, species: "Thorn", eth: { mode: "I ask", amount: "0.03" } });
+  offers.main = await compose(page, { give: [2, 3], traits: { Species: "Thorn" }, eth: { mode: "I ask", amount: "0.03" } });
 
   const sig = (await walletLog(page)).find((l) => l.method === "eth_signTypedData_v4");
   expect(sig, "une signature EIP-712 a ete demandee").toBeTruthy();
@@ -126,27 +150,29 @@ test("3-4-5-6. Offre par espèce (mon Frost contre n'importe quel Thorn) avec ET
   expect(typed.domain.verifyingContract.toLowerCase()).toBe(exchange.toLowerCase());
   expect(Number(typed.domain.chainId)).toBe(31337);
   expect(typed.message.collection.toLowerCase()).toBe(collection.toLowerCase());
-  expect(String(typed.message.makerTokenId)).toBe("2");
-  expect(typed.message.speciesRoot.toLowerCase()).toBe(await speciesRoot(page, "Thorn"));
+  expect(typed.message.makerTokenIds.map(String)).toEqual(["2", "3"]);
+  expect(typed.message.wantRoots.map((r: string) => r.toLowerCase())).toEqual([await setRoot(page, { kind: "traits", traits: { Species: "Thorn" } })]);
   expect(typed.message.taker).toBe("0x0000000000000000000000000000000000000000");
   expect(String(typed.message.takerEth)).toBe(parseEther("0.03").toString());
 
-  // Autorisation pour CE dragon seulement (approve), jamais pour toute la collection (setApprovalForAll).
+  // Autorisation pour CES dragons seulement (approve, un par un), jamais pour toute la collection.
   const txData = (await walletLog(page)).filter((l) => l.method === "eth_sendTransaction").map((l) => String((l.params[0] as { data?: string }).data ?? ""));
-  expect(txData.some((d) => d.startsWith("0x095ea7b3"))).toBe(true); // approve(address,uint256)
+  expect(txData.filter((d) => d.startsWith("0x095ea7b3"))).toHaveLength(2); // approve(address,uint256) x2
   expect(txData.some((d) => d.startsWith("0xa22cb465"))).toBe(false); // setApprovalForAll
-  expect(await pub.readContract({ address: collection, abi: erc721Abi, functionName: "getApproved", args: [2n] })).toBe(exchange);
+  for (const id of [2n, 3n]) expect(await pub.readContract({ address: collection, abi: erc721Abi, functionName: "getApproved", args: [id] })).toBe(exchange);
   expect(await pub.readContract({ address: collection, abi: erc721Abi, functionName: "isApprovedForAll", args: [USERS.alice, exchange] })).toBe(false);
 
-  // Signer n'a rien transfere : NFT et ETH en place (seul le gas de l'autorisation a ete paye)
+  // Signer n'a rien transfere : NFT et ETH en place (seul le gas des autorisations a ete paye)
   expect(await ownerOf(2)).toBe(USERS.alice);
+  expect(await ownerOf(3)).toBe(USERS.alice);
   expect(await read("accruedFees")).toBe(before.fees);
   expect(await balance(USERS.alice)).toBeLessThanOrEqual(before.a);
   await expect(page.getByText("Pending")).toBeVisible();
-  await expect(page.getByText("Any Thorn", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "You get" }).getByText("Species: Thorn", { exact: true })).toBeVisible();
+  await expect(page.getByText("2 dragons qualify")).toBeVisible();
 });
 
-test("7-8. N'importe quel détenteur de l'espèce peut accepter ; exécution atomique et commission de 0,001 ETH", async ({ as }) => {
+test("7-8. N'importe quel détenteur d'un Thorn peut accepter ; exécution atomique (3 dragons) et commission de 0,001 ETH", async ({ as }) => {
   // Bob (Thorn #13) voit le bouton d'acceptation...
   const bob = await as("bob");
   await bob.goto(offers.main);
@@ -161,11 +187,12 @@ test("7-8. N'importe quel détenteur de l'espèce peut accepter ; exécution ato
   const aliceBefore = await balance(USERS.alice);
   const feesBefore = (await read("accruedFees")) as bigint;
   await page.getByRole("button", { name: /Accept the trade/ }).click();
-  await expect(page.getByText("Trade completed: you gave #29 and received #2.")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("Trade completed: you gave #29 and received #2 + #3.")).toBeVisible({ timeout: 60_000 });
   const carolTx = (await walletLog(page)).filter((l) => l.method === "eth_sendTransaction").map((l) => String((l.params[0] as { data?: string }).data ?? ""));
   expect(carolTx.some((d) => d.startsWith("0xa22cb465"))).toBe(false); // jamais "tous mes NFT"
 
   expect(await ownerOf(2)).toBe(USERS.carol);
+  expect(await ownerOf(3)).toBe(USERS.carol);
   expect(await ownerOf(29)).toBe(USERS.alice);
   expect(await ownerOf(13)).toBe(USERS.bob);
   // 1 % retenu sur l'ETH recu : Alice touche 0,0297 ETH ; tresorerie : 0,001 + 0,0003 ETH.
@@ -179,23 +206,23 @@ test("7-8. N'importe quel détenteur de l'espèce peut accepter ; exécution ato
   await expect(bob.getByRole("button", { name: /Accept the trade/ })).toHaveCount(0);
 });
 
-test("7b. Sans dragon de l'espèce demandée, pas d'acceptation possible", async ({ as }) => {
+test("7b. Sans le dragon demandé, pas d'acceptation possible", async ({ as }) => {
   const alice = await as("alice");
   await alice.goto("/");
   await connect(alice);
-  offers.noHolder = await compose(alice, { give: 1, species: "Rust" }); // Rust : Bob #16, Carol #32
+  offers.noHolder = await compose(alice, { give: [1], traits: { Species: "Rust" } }); // Rust : Bob #16, Carol #32
   const page = await as("dave");
   await page.goto(offers.noHolder);
   await connect(page);
-  await expect(page.getByText("You need a Rust to accept this offer.", { exact: false })).toBeVisible();
+  await expect(page.getByText("To accept, you need a different dragon for each requested line", { exact: false })).toBeVisible();
   await expect(page.getByRole("button", { name: /Accept the trade/ })).toHaveCount(0);
 });
 
-test("5b. ETH ajouté par l'auteure : dépôt puis versement à qui accepte", async ({ as }) => {
+test("5b. ETH ajouté par l'auteure contre un dragon précis : dépôt puis versement à qui accepte", async ({ as }) => {
   const carol = await as("carol");
   await carol.goto("/");
   await connect(carol);
-  offers.deposit = await compose(carol, { give: 26, species: "Moss", eth: { mode: "I add", amount: "0.05" } }); // Moss : Bob #19
+  offers.deposit = await compose(carol, { give: [26], token: 19, eth: { mode: "I add", amount: "0.05" } }); // #19 (Moss) est a Bob
   expect((await read("deposits", [USERS.carol])) as bigint).toBe(parseEther("0.05"));
 
   const bob = await as("bob");
@@ -216,16 +243,15 @@ test("3b. Contre-offre réservée à l'auteur : préremplie, puis acceptée", as
   const alice = await as("alice");
   await alice.goto("/");
   await connect(alice);
-  offers.parent = await compose(alice, { give: 3, species: "Gale" }); // Alice donne #3 (Moss) ; Gale : Bob #14, Carol #30
+  offers.parent = await compose(alice, { give: [4], traits: { Species: "Gale" } }); // Alice donne #4 (Storm) ; Gale : Bob #14, Carol #30
 
   const bob = await as("bob");
   await bob.goto(offers.parent);
   await connect(bob);
   await bob.getByRole("link", { name: "Make a counter-offer" }).click();
   await expect(bob.getByRole("heading", { name: "Make a counter-offer" })).toBeVisible();
-  await expectGive(bob, 14); // son Gale
-  await expect(speciesCard(bob, "Moss")).toHaveAttribute("aria-checked", "true"); // l'espece du dragon d'Alice
-  await expect(speciesCard(bob, "Rust")).toBeDisabled(); // Alice n'a aucun Rust : impossible de lui en demander un
+  await expectGive(bob, 14); // son Gale, propose d'office
+  await expect(requested(bob)).toContainText("#4"); // le dragon d'Alice, demande precisement
   await bob.getByRole("radio", { name: "I ask" }).click();
   await bob.getByPlaceholder("0.05").fill("0.01");
   await bob.getByRole("button", { name: "Sign and publish the offer" }).click();
@@ -233,7 +259,7 @@ test("3b. Contre-offre réservée à l'auteur : préremplie, puis acceptée", as
   offers.counter = bob.url();
   await expect(bob.getByText("This offer replies to:")).toBeVisible();
 
-  // Carol a un Moss (#19, #35) mais la contre-offre est reservee a Alice.
+  // La contre-offre est reservee a Alice.
   const carol = await as("carol");
   await carol.goto(offers.counter);
   await connect(carol);
@@ -244,16 +270,16 @@ test("3b. Contre-offre réservée à l'auteur : préremplie, puis acceptée", as
   await expect(alice.getByText("Countered").first()).toBeVisible();
   await alice.goto(offers.counter);
   await alice.getByRole("button", { name: /Accept the trade/ }).click();
-  await expect(alice.getByText("Trade completed: you gave #3 and received #14.")).toBeVisible({ timeout: 60_000 });
+  await expect(alice.getByText("Trade completed: you gave #4 and received #14.")).toBeVisible({ timeout: 60_000 });
   expect(await ownerOf(14)).toBe(USERS.alice);
-  expect(await ownerOf(3)).toBe(USERS.bob);
+  expect(await ownerOf(4)).toBe(USERS.bob);
 });
 
 test("9a. Refus d'une contre-offre par sa destinataire, puis annulation on-chain par son auteur", async ({ as }) => {
   const carol = await as("carol");
   await carol.goto("/");
   await connect(carol);
-  const open = await compose(carol, { give: 27, species: "Ash" }); // Carol donne #27 (Stone) ; Ash : Bob #23, Alice #7
+  const open = await compose(carol, { give: [27], traits: { Species: "Ash" } }); // Carol donne #27 (Stone) ; Ash : Bob #23, Alice #7
 
   const bob = await as("bob");
   await bob.goto(open);
@@ -284,7 +310,7 @@ test("9b. Annuler toutes mes offres (nonce) depuis le tableau de bord", async ({
   const alice = await as("alice");
   await alice.goto("/");
   await connect(alice);
-  offers.nonce = await compose(alice, { give: 4, species: "Dune" }); // Dune : Bob #22
+  offers.nonce = await compose(alice, { give: [5], traits: { Species: "Dune" } }); // Dune : Bob #22
   await alice.goto("/trades");
   await alice.getByRole("tab", { name: "Deposit and security" }).click();
   await alice.getByRole("button", { name: "Cancel all my offers" }).click();
@@ -302,7 +328,7 @@ test("9c. Expiration : statut expiré, plus d'acceptation, contrat qui refuse", 
   const bob = await as("bob");
   await bob.goto("/");
   await connect(bob);
-  offers.expired = await compose(bob, { give: 24, species: "Glow" }); // valable 7 jours ; Glow : Carol #31
+  offers.expired = await compose(bob, { give: [24], traits: { Species: "Glow" } }); // valable 7 jours ; Glow : Carol #31
   await increaseTime(8 * 24 * 3600);
   await new Promise((r) => setTimeout(r, 5500)); // cache d'horloge serveur (5 s)
 
@@ -314,11 +340,11 @@ test("9c. Expiration : statut expiré, plus d'acceptation, contrat qui refuse", 
 
   const stored = await (await carol.request.get(`/api/offers/${offers.expired.split("/").pop()}`)).json();
   const o = stored.offer.offer;
-  const offer = { ...o, makerTokenId: BigInt(o.makerTokenId), makerEth: BigInt(o.makerEth), takerEth: BigInt(o.takerEth), expiry: BigInt(o.expiry), nonce: BigInt(o.nonce), salt: BigInt(o.salt) };
-  const el = await (await carol.request.get(`/api/species/eligible?root=${o.speciesRoot}&owner=${USERS.carol}`)).json();
-  const mine = el.tokens.find((t: { id: string }) => t.id === "31");
+  const offer = { ...o, makerTokenIds: o.makerTokenIds.map(BigInt), makerEth: BigInt(o.makerEth), takerEth: BigInt(o.takerEth), expiry: BigInt(o.expiry), nonce: BigInt(o.nonce), salt: BigInt(o.salt) };
+  const el = await (await carol.request.get(`/api/offers/${stored.offer.id}/eligible?owner=${USERS.carol}`)).json();
+  const mine = el.slots[0].find((t: { id: string }) => t.id === "31");
   await expect(
-    pub.simulateContract({ account: USERS.carol as Address, address: deployment().exchange, abi: trocExchangeAbi, functionName: "executeOffer", args: [offer, stored.offer.signature, 31n, mine.proof], value: FEE }),
+    pub.simulateContract({ account: USERS.carol as Address, address: deployment().exchange, abi: trocExchangeAbi, functionName: "executeOffer", args: [offer, stored.offer.signature, [31n], [mine.proof]], value: FEE }),
   ).rejects.toThrow(/OfferExpired/);
 });
 
@@ -342,51 +368,47 @@ test("10. Historique vérifiable : lu sur la blockchain, chaque transaction cont
   await expect(page.getByText(/Cancellation of an offer/)).toBeVisible();
 });
 
-test("11. Admin : liste officielle des espèces, retrait puis réenregistrement on-chain", async ({ as }) => {
+test("11. Admin : plus de liste d'espèces à enregistrer ; actions réservées à l'administrateur", async ({ as }) => {
   const page = await as("owner");
   await page.goto("/admin");
   await connect(page);
   await expect(page.getByText("You are the contract administrator.")).toBeVisible();
-  const rows = page.getByTestId("species-row");
-  await expect(rows).toHaveCount(16);
-  await expect(rows.filter({ hasText: "Registered" })).toHaveCount(16);
-  const root = await speciesRoot(page, "Ember");
+  await expect(page.getByRole("button", { name: "Pay out fees" })).toBeVisible();
+  await expect(page.getByText("Official species list")).toHaveCount(0);
 
-  await rows.filter({ hasText: "Ember" }).getByRole("button", { name: "Remove" }).click();
-  await expect(page.getByText("Ember removed from the official list.")).toBeVisible({ timeout: 60_000 });
-  expect(await pub.readContract({ address: deployment().exchange, abi: trocExchangeAbi, functionName: "isSpeciesRoot", args: [root] })).toBe(false);
-  await expect(rows.filter({ hasText: "Ember" })).toContainText("Not registered");
-
-  await page.getByRole("button", { name: "Register 1 species in the contract" }).click();
-  await expect(page.getByText("1 species registered in the contract.")).toBeVisible({ timeout: 60_000 });
-  expect(await pub.readContract({ address: deployment().exchange, abi: trocExchangeAbi, functionName: "isSpeciesRoot", args: [root] })).toBe(true);
-
-  // Un non-administrateur voit la liste, sans aucun bouton d'action.
   const bob = await as("bob");
   await bob.goto("/admin");
   await connect(bob);
-  await expect(bob.getByTestId("species-row")).toHaveCount(16);
-  await expect(bob.getByRole("button", { name: "Remove" })).toHaveCount(0);
+  await expect(bob.getByText(/Read only/)).toBeVisible();
+  await expect(bob.getByRole("button", { name: "Pause trading" })).toHaveCount(0);
 });
 
-test("12. Plusieurs dragons de la même espèce : une seule carte (×2), puis choix du dragon précis donné", async ({ as }) => {
-  // Carol a recu #19 (Moss) au test 5b et possedait deja #35 (Moss).
+test("12. 2 contre 3 : deux dragons de la même espèce donnés, un dragon précis et deux par trait demandés", async ({ as }) => {
+  // Carol a recu #3 (Moss) au test 7-8, #19 (Moss) au test 5b, et possedait deja #35 (Moss).
   const carol = await as("carol");
   await carol.goto("/");
   await connect(carol);
-  await expect(carol.getByRole("article", { name: "Species Moss" })).toContainText("You own ×2");
+  await expect(carol.getByRole("article", { name: "Species Moss" })).toContainText("You own ×3");
   await carol.goto("/propose");
-  await expect(giveCard(carol, 35)).toContainText("you own ×2");
-  await giveCard(carol, 35).click();
-  const picker = carol.getByRole("radiogroup", { name: "Your Moss dragons" });
-  await expect(picker.getByRole("checkbox")).toHaveCount(2);
+  await expect(groupButton(carol, "Moss")).toContainText("×3");
+  await groupButton(carol, "Moss").click();
+  const picker = carol.getByRole("group", { name: "Your Moss dragons" });
+  await expect(picker.getByRole("checkbox")).toHaveCount(3);
   await picker.getByRole("checkbox", { name: "#35", exact: true }).click();
-  await expectGive(carol, 35);
-  await speciesCard(carol, "Frost").click();
+  await picker.getByRole("checkbox", { name: "#19", exact: true }).click();
+  await expect(groupButton(carol, "Moss")).toContainText("2 of 3 picked");
+  await askToken(carol, 1);
+  await askTraits(carol, { Origin: "Forest" }, 2);
+  await expect(requested(carol).getByRole("listitem")).toHaveCount(3);
+  await expect(carol.getByLabel("Trade balance")).toContainText("#35 + #19");
+  await expect(carol.getByLabel("Trade balance")).toContainText("#1 + 2 x Origin: Forest");
   await carol.getByRole("button", { name: "Sign and publish the offer" }).click();
   await carol.waitForURL(/\/trades\/0x[0-9a-f]{64}$/, { timeout: 60_000 });
   const sig = (await walletLog(carol)).filter((l) => l.method === "eth_signTypedData_v4").pop();
-  expect(String(JSON.parse(sig!.params[1] as string).message.makerTokenId)).toBe("35");
+  const msg = JSON.parse(sig!.params[1] as string).message;
+  expect(msg.makerTokenIds.map(String)).toEqual(["35", "19"]);
+  const forest = await setRoot(carol, { kind: "traits", traits: { Origin: "Forest" } });
+  expect(msg.wantRoots.map((r: string) => r.toLowerCase())).toEqual([await setRoot(carol, { kind: "token", tokenId: "1" }), forest, forest]);
 });
 
 test("13. Page About publique : contrats et espèces lus on-chain ; lien Admin réservé à l'administrateur", async ({ as }) => {
@@ -399,6 +421,7 @@ test("13. Page About publique : contrats et espèces lus on-chain ; lien Admin r
   await expect(bob.getByText(USERS.owner, { exact: true })).toBeVisible(); // administrateur
   await expect(bob.getByText(deployment().treasury, { exact: true })).toBeVisible(); // tresorerie
   await expect(bob.getByTestId("public-species-row")).toHaveCount(16);
+  await expect(bob.getByText("In the contract", { exact: true })).toHaveCount(0);
   await expect(bob.getByRole("heading", { name: "Why your wallet may show a warning" })).toBeVisible();
   const nav = bob.getByRole("navigation", { name: "Main navigation" });
   await expect(nav.getByRole("link", { name: "About" })).toBeVisible();

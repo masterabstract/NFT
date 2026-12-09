@@ -15,17 +15,16 @@ import type { OfferStatus, StoredOffer } from "../offer";
  * Le stockage n'est jamais une source de verite pour l'execution : le contrat revérifie tout.
  */
 /**
- * role "taker" = offres que l'adresse peut accepter : adressees a elle, OU ouvertes et demandant
- * une espece dont elle possede un dragon (`speciesRoots`, calcule par l'appelant).
+ * role "taker" = offres que l'adresse POURRAIT accepter : adressees a elle, ou ouvertes a tous
+ * (hors les siennes). L'appelant verifie ensuite qu'elle detient bien de quoi remplir chaque
+ * emplacement demande.
  */
 export type OfferFilter = {
   address?: string;
   role?: "maker" | "taker" | "any";
-  speciesRoots?: string[];
   status?: OfferStatus[];
   includeHidden?: boolean;
   tokenId?: string;
-  speciesRoot?: string;
   parentId?: string;
 };
 
@@ -36,23 +35,23 @@ export interface OfferStore {
   list(filter: OfferFilter): Promise<StoredOffer[]>;
   get(id: Hex): Promise<StoredOffer | null>;
   insert(o: StoredOffer): Promise<void>;
-  update(id: Hex, patch: Partial<Pick<StoredOffer, "status" | "hidden" | "txHash" | "filledTokenId">>): Promise<StoredOffer | null>;
+  update(id: Hex, patch: Partial<Pick<StoredOffer, "status" | "hidden" | "txHash" | "filledTokenIds">>): Promise<StoredOffer | null>;
 }
 
 function matches(o: StoredOffer, f: OfferFilter): boolean {
   if (!f.includeHidden && o.hidden) return false;
   if (f.parentId && o.parentId !== f.parentId) return false;
   if (f.status && !f.status.includes(o.status)) return false;
-  if (f.tokenId && o.offer.makerTokenId !== f.tokenId && o.filledTokenId !== f.tokenId) return false;
-  if (f.speciesRoot && o.offer.speciesRoot.toLowerCase() !== f.speciesRoot.toLowerCase()) return false;
+  if (f.tokenId && !o.offer.makerTokenIds.includes(f.tokenId) && !(o.filledTokenIds ?? []).includes(f.tokenId)) return false;
   if (f.address) {
     const a = f.address.toLowerCase();
     const isMaker = o.offer.maker.toLowerCase() === a;
     const taker = o.offer.taker.toLowerCase();
-    const isTaker = taker === a || (taker === ZERO && !isMaker && (f.speciesRoots ?? []).includes(o.offer.speciesRoot.toLowerCase()));
+    const isTaker = taker === a || (taker === ZERO && !isMaker);
     if (f.role === "maker" && !isMaker) return false;
     if (f.role === "taker" && !isTaker) return false;
-    if ((!f.role || f.role === "any") && !isMaker && !isTaker) return false;
+    // "any" : offres qui me concernent nommement (auteur ou destinataire designe).
+    if ((!f.role || f.role === "any") && !isMaker && taker !== a) return false;
   }
   return true;
 }
@@ -121,10 +120,8 @@ type Row = {
   maker: string;
   taker: string;
   token_ids: string[];
-  species_root: string;
-  species_label: string | null;
-  maker_species: string | null;
-  filled_token_id: string | null;
+  wants: StoredOffer["wants"];
+  filled_token_ids: string[] | null;
   created_at: string;
   updated_at: string;
 };
@@ -135,9 +132,8 @@ const toStored = (r: Row): StoredOffer => ({
   signature: r.signature as Hex,
   status: r.status,
   parentId: r.parent_id as Hex | null,
-  speciesLabel: r.species_label,
-  makerSpecies: r.maker_species,
-  filledTokenId: r.filled_token_id,
+  wants: r.wants ?? [],
+  filledTokenIds: r.filled_token_ids,
   message: r.message,
   hidden: r.hidden,
   txHash: r.tx_hash as Hex | null,
@@ -155,15 +151,13 @@ class SupabaseStore implements OfferStore {
     if (f.status) q = q.in("status", f.status);
     if (f.tokenId) q = q.contains("token_ids", [f.tokenId]);
     if (f.parentId) q = q.eq("parent_id", f.parentId);
-    if (f.speciesRoot) q = q.eq("species_root", f.speciesRoot.toLowerCase());
     if (f.address) {
-      // Valeurs deja validees (adresse hexadecimale, racines 0x + 64 hex) : aucune injection possible.
+      // Adresse deja validee (hexadecimale) : aucune injection possible dans le filtre.
       const a = f.address.toLowerCase();
-      const roots = (f.speciesRoots ?? []).filter((r) => /^0x[0-9a-f]{64}$/.test(r));
-      const open = roots.length ? `and(taker.eq.${ZERO},maker.neq.${a},species_root.in.(${roots.join(",")}))` : null;
+      const open = `and(taker.eq.${ZERO},maker.neq.${a})`;
       if (f.role === "maker") q = q.eq("maker", a);
-      else if (f.role === "taker") q = q.or([`taker.eq.${a}`, open].filter(Boolean).join(","));
-      else q = q.or([`maker.eq.${a}`, `taker.eq.${a}`, open].filter(Boolean).join(","));
+      else if (f.role === "taker") q = q.or(`taker.eq.${a},${open}`);
+      else q = q.or(`maker.eq.${a},taker.eq.${a}`);
     }
     const { data, error } = await q;
     if (error) throw new Error(error.message);
@@ -186,11 +180,9 @@ class SupabaseStore implements OfferStore {
       tx_hash: o.txHash,
       maker: o.offer.maker.toLowerCase(),
       taker: o.offer.taker.toLowerCase(),
-      token_ids: [o.offer.makerTokenId],
-      species_root: o.offer.speciesRoot.toLowerCase(),
-      species_label: o.speciesLabel,
-      maker_species: o.makerSpecies,
-      filled_token_id: o.filledTokenId,
+      token_ids: o.offer.makerTokenIds,
+      wants: o.wants,
+      filled_token_ids: o.filledTokenIds,
     });
     if (error) throw new Error(error.message);
   }
@@ -199,11 +191,11 @@ class SupabaseStore implements OfferStore {
     if (patch.status) row.status = patch.status;
     if (patch.hidden !== undefined) row.hidden = patch.hidden;
     if (patch.txHash !== undefined) row.tx_hash = patch.txHash;
-    if (patch.filledTokenId !== undefined) {
-      row.filled_token_id = patch.filledTokenId;
-      // token_ids sert a la recherche par dragon : on y ajoute celui recu par l'auteur.
+    if (patch.filledTokenIds !== undefined) {
+      row.filled_token_ids = patch.filledTokenIds;
+      // token_ids sert a la recherche par dragon : on y ajoute ceux recus par l'auteur.
       const cur = await this.get(id);
-      if (cur && patch.filledTokenId) row.token_ids = [...new Set([cur.offer.makerTokenId, patch.filledTokenId])];
+      if (cur && patch.filledTokenIds) row.token_ids = [...new Set([...cur.offer.makerTokenIds, ...patch.filledTokenIds])];
     }
     const { data, error } = await this.db.from("offers").update(row).eq("id", id).select("*").maybeSingle();
     if (error) throw new Error(error.message);

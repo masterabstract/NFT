@@ -26,6 +26,10 @@ export const MOCK_SPECIES = [
 export const mockSpecies = (id: number) => MOCK_SPECIES[(((id - 1) % 16) + 16) % 16];
 
 const RARETES = ["Common", "Common", "Common", "Rare", "Rare", "Legendary"] as const;
+/** Traits d'echange FICTIFS (memes noms que la vraie collection : Origin, Outfit Color, Tier). */
+const ORIGINES = ["Volcano", "Glacier", "Forest"] as const;
+const COULEURS = ["Water", "Fire", "Earth", "Air"] as const;
+const TIERS = ["Tier 1", "Tier 2", "Tier 3"] as const;
 
 function rng(seed: number) {
   let s = seed * 2654435761 % 2 ** 32;
@@ -45,7 +49,12 @@ export function mockTraits(id: number) {
   const metal = METAUX[Math.floor(r() * METAUX.length)];
   const rarete = RARETES[Math.floor(r() * RARETES.length)];
   const anneaux = 1 + Math.floor(r() * 4);
-  return { fond, forme, metal, rarete, anneaux, espece: mockSpecies(id) };
+  // Regles simples et previsibles pour les tests : origine = id modulo 3, couleur = id modulo 4,
+  // tier = 1 + (id modulo 5 == 0) + (id modulo 7 == 0).
+  const origine = ORIGINES[id % 3];
+  const couleur = COULEURS[id % 4];
+  const tier = TIERS[(id % 5 === 0 ? 1 : 0) + (id % 7 === 0 ? 1 : 0)];
+  return { fond, forme, metal, rarete, anneaux, espece: mockSpecies(id), origine, couleur, tier };
 }
 
 function shape(forme: string, c: string) {
@@ -77,6 +86,9 @@ export function mockMetadata(id: number, origin: string) {
     image: `${origin}/api/mock-image/${id}`,
     attributes: [
       { trait_type: "Species", value: t.espece },
+      { trait_type: "Origin", value: t.origine },
+      { trait_type: "Outfit Color", value: t.couleur },
+      { trait_type: "Tier", value: t.tier },
       { trait_type: "Background", value: t.fond[0] },
       { trait_type: "Shape", value: t.forme },
       { trait_type: "Metal", value: t.metal[0] },

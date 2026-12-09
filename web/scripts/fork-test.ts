@@ -5,7 +5,7 @@
  *   1. c'est bien un ERC-721 (ERC-165) ;
  *   2. on peut lire ses proprietaires et ses metadonnees ;
  *   3. un contrat tiers (TrocExchange) peut transferer ses NFT (pas de filtre d'operateur bloquant) ;
- *   4. un vrai troc atomique par espece, avec commission de 0,001 ETH, aboutit.
+ *   4. un vrai troc atomique (un dragon contre un dragon d'un ensemble signe), avec commission de 0,001 ETH, aboutit.
  * L'espece utilisee ici est une espece DE TEST (le dragon de Bob seul), enregistree localement :
  * la vraie liste des especes depend des metadonnees, enregistrees par l'admin via la page Admin.
  * Pour l'etape 3-4, deux NFT reels sont pris a de vrais detenteurs PAR USURPATION LOCALE
@@ -14,7 +14,7 @@
  * Prerequis : anvil --fork-url <RPC_MAINNET> --chain-id 31337, puis `npm run local:fork`.
  * Usage :     npm run test:fork
  */
-import { createPublicClient, createWalletClient, encodeFunctionData, http, erc721Abi, parseEther, getAddress, type Address, type Hex } from "viem";
+import { createPublicClient, createWalletClient, http, erc721Abi, parseEther, getAddress, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
 import { readFileSync } from "node:fs";
@@ -87,22 +87,15 @@ async function main() {
     const h = await wallet(acc).writeContract({ address: COLLECTION, abi: erc721Abi, functionName: "setApprovalForAll", args: [EXCHANGE, true] });
     await pub.waitForTransactionReceipt({ hash: h });
   }
-  // Espece de test (dans la copie locale) : contient le dragon de Bob et un autre identifiant.
+  // Ensemble demande (signe par l'auteur) : le dragon de Bob et un autre identifiant.
   const tree = buildSpeciesTree([idB.toString(), (idB + 1n).toString()]);
-  const ownerAddr = await pub.readContract({ address: EXCHANGE, abi: trocExchangeAbi, functionName: "owner" });
-  await rpc("anvil_impersonateAccount", [ownerAddr]);
-  const regHash = (await rpc("eth_sendTransaction", [{ from: ownerAddr, to: EXCHANGE, data: encodeFunctionData({ abi: trocExchangeAbi, functionName: "registerSpecies", args: [[tree.root], ["Fork test species"], [2n]] }) }])) as Hex;
-  await pub.waitForTransactionReceipt({ hash: regHash });
-  await rpc("anvil_stopImpersonatingAccount", [ownerAddr]);
-  check(await pub.readContract({ address: EXCHANGE, abi: trocExchangeAbi, functionName: "isSpeciesRoot", args: [tree.root] }), "Espece de test enregistree dans le contrat");
-
   const now = (await pub.getBlock()).timestamp;
   const offer: Offer = {
     collection: COLLECTION,
     maker: alice.address,
     taker: ZERO_ADDRESS,
-    makerTokenId: idA,
-    speciesRoot: tree.root,
+    makerTokenIds: [idA],
+    wantRoots: [tree.root],
     makerEth: 0n,
     takerEth: parseEther("0.01"),
     expiry: now + 3600n,
@@ -112,7 +105,7 @@ async function main() {
   const signature = await alice.signTypedData({ domain: offerDomain(31337, EXCHANGE), types: offerTypes, primaryType: "Offer", message: offer });
   const feesBefore = await pub.readContract({ address: EXCHANGE, abi: trocExchangeAbi, functionName: "accruedFees" });
   try {
-    const h = await wallet(bob).writeContract({ address: EXCHANGE, abi: trocExchangeAbi, functionName: "executeOffer", args: [offer, signature, idB, tree.proof(idB.toString())!], value: offer.takerEth + FEE });
+    const h = await wallet(bob).writeContract({ address: EXCHANGE, abi: trocExchangeAbi, functionName: "executeOffer", args: [offer, signature, [idB], [tree.proof(idB.toString())!]], value: offer.takerEth + FEE });
     const rc = await pub.waitForTransactionReceipt({ hash: h });
     check(rc.status === "success", "Troc atomique execute par TrocExchange avec de vrais NFT de la collection");
   } catch (e) {

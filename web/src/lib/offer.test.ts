@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { keccak256, toHex, encodeAbiParameters, concat, type Hex } from "viem";
-import { hashOffer, offerFromJson, offerToJson, randomSalt, type Offer } from "./offer";
+import { keccak256, toHex, encodeAbiParameters, encodePacked, concat, type Hex } from "viem";
+import { hashOffer, offerFromJson, offerToJson, randomSalt, wantLabel, type Offer } from "./offer";
 import { formatEth, parseEthInput } from "./format";
 import { buildSpeciesTree, speciesLeaf } from "./species";
 
@@ -8,8 +8,8 @@ const sample: Offer = {
   collection: "0x5FbDB2315678afecb367f032d93F642f64180aa3",
   maker: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
   taker: "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
-  makerTokenId: 1n,
-  speciesRoot: "0x1111111111111111111111111111111111111111111111111111111111111111",
+  makerTokenIds: [1n, 2n],
+  wantRoots: ["0x1111111111111111111111111111111111111111111111111111111111111111", "0x2222222222222222222222222222222222222222222222222222222222222222"],
   makerEth: 0n,
   takerEth: 50_000_000_000_000_000n,
   expiry: 1_900_000_000n,
@@ -21,20 +21,20 @@ describe("offre EIP-712", () => {
   it("hashOffer correspond au calcul manuel du contrat (OFFER_TYPEHASH + abi.encode)", () => {
     const typehash = keccak256(
       toHex(
-        "Offer(address collection,address maker,address taker,uint256 makerTokenId,bytes32 speciesRoot,uint256 makerEth,uint256 takerEth,uint256 expiry,uint256 nonce,uint256 salt)",
+        "Offer(address collection,address maker,address taker,uint256[] makerTokenIds,bytes32[] wantRoots,uint256 makerEth,uint256 takerEth,uint256 expiry,uint256 nonce,uint256 salt)",
       ),
     );
     const manual = keccak256(
       encodeAbiParameters(
         [
           { type: "bytes32" }, { type: "address" }, { type: "address" }, { type: "address" },
-          { type: "uint256" }, { type: "bytes32" }, { type: "uint256" }, { type: "uint256" },
+          { type: "bytes32" }, { type: "bytes32" }, { type: "uint256" }, { type: "uint256" },
           { type: "uint256" }, { type: "uint256" }, { type: "uint256" },
         ],
         [
           typehash, sample.collection, sample.maker, sample.taker,
-          sample.makerTokenId,
-          sample.speciesRoot,
+          keccak256(encodePacked(["uint256[]"], [sample.makerTokenIds])),
+          keccak256(encodePacked(["bytes32[]"], [sample.wantRoots])),
           sample.makerEth, sample.takerEth, sample.expiry, sample.nonce, sample.salt,
         ],
       ),
@@ -46,8 +46,16 @@ describe("offre EIP-712", () => {
     expect(offerFromJson(offerToJson(sample))).toEqual(sample);
   });
 
-  it("le moindre changement modifie l'identifiant", () => {
+  it("le moindre changement modifie l'identifiant (montant, dragon ajoute, emplacement retire)", () => {
     expect(hashOffer({ ...sample, takerEth: sample.takerEth + 1n })).not.toBe(hashOffer(sample));
+    expect(hashOffer({ ...sample, makerTokenIds: [1n, 2n, 3n] })).not.toBe(hashOffer(sample));
+    expect(hashOffer({ ...sample, wantRoots: [sample.wantRoots[0]] })).not.toBe(hashOffer(sample));
+  });
+
+  it("libelles des dragons demandes", () => {
+    expect(wantLabel({ kind: "token", tokenId: "137" })).toBe("#137");
+    expect(wantLabel({ kind: "traits", traits: { Species: "Acid", "Outfit Color": "Water" } })).toBe("Species: Acid, Outfit Color: Water");
+    expect(wantLabel({ kind: "traits", traits: {} })).toBe("Any dragon");
   });
 
   it("sel aleatoire de 256 bits, unique", () => {

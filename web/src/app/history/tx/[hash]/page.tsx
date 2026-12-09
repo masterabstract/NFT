@@ -1,5 +1,5 @@
 "use client";
-import { TRADING_ENABLED as __TRADING } from "@/lib/config";
+import { TRADING_ENABLED as __TRADING, FEE_WEI } from "@/lib/config";
 import { Empty as __Empty } from "@/components/ui";
 import Link from "next/link";
 import { use } from "react";
@@ -38,8 +38,11 @@ function TxPage({ params }: { params: Promise<{ hash: string }> }) {
     { ok: data.toIsExchange, label: `It was sent to exchange contract ${shortAddress(EXCHANGE_ADDRESS)}` },
     ...(exec
       ? [
-          { ok: data.nftTransfers.length === 2, label: `${data.nftTransfers.length} dragons transferred in the same transaction` },
-          { ok: exec.args.fee === "1000000000000000", label: "Flat fee collected: exactly 0.001 ETH" },
+          (() => {
+            const n = (exec.args.makerTokenIds as string[]).length + (exec.args.takerTokenIds as string[]).length;
+            return { ok: data.nftTransfers.length === n, label: `${data.nftTransfers.length} of ${n} dragons transferred in the same transaction` };
+          })(),
+          { ok: BigInt(exec.args.fee as string) === FEE_WEI, label: `Flat fee collected: exactly ${formatEth(FEE_WEI)} ETH` },
           {
             ok: BigInt(exec.args.ethFee as string) === ((BigInt(exec.args.makerEth as string) + BigInt(exec.args.takerEth as string)) * 100n) / 10_000n,
             label: `ETH fee: exactly 1% of the ETH traded (${formatEth(BigInt(exec.args.ethFee as string), 8)} ETH)`,

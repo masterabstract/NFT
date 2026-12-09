@@ -1,6 +1,6 @@
 import "server-only";
 import { NextResponse } from "next/server";
-import { HttpError } from "./offers";
+import { HttpError } from "./httpError";
 import { ServiceUnavailableError } from "./chain";
 
 export function json(data: unknown, status = 200) {

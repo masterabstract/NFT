@@ -15,9 +15,8 @@ export type ChainEvent =
       offerHash: Hex;
       maker: Address;
       taker: Address;
-      makerTokenId: string;
-      takerTokenId: string;
-      speciesRoot: Hex;
+      makerTokenIds: string[];
+      takerTokenIds: string[];
       makerEth: string;
       takerEth: string;
       fee: string;
@@ -31,7 +30,7 @@ export type ChainEvent =
   | { kind: "cancelledAll"; maker: Address; newNonce: string; txHash: Hex; blockNumber: string; logIndex: number; timestamp: number };
 
 const EVENTS = [
-  parseAbiItem("event OfferExecuted(bytes32 indexed offerHash, address indexed maker, address indexed taker, uint256 makerTokenId, uint256 takerTokenId, bytes32 speciesRoot, uint256 makerEth, uint256 takerEth, uint256 fee, uint256 ethFee)"),
+  parseAbiItem("event OfferExecuted(bytes32 indexed offerHash, address indexed maker, address indexed taker, uint256[] makerTokenIds, uint256[] takerTokenIds, uint256 makerEth, uint256 takerEth, uint256 fee, uint256 ethFee)"),
   parseAbiItem("event OfferCancelled(bytes32 indexed offerHash, address indexed maker)"),
   parseAbiItem("event AllOffersCancelled(address indexed maker, uint256 newNonce)"),
 ];
@@ -95,9 +94,8 @@ async function doSync() {
           offerHash: a.offerHash!,
           maker: getAddress(a.maker!),
           taker: getAddress(a.taker!),
-          makerTokenId: a.makerTokenId!.toString(),
-          takerTokenId: a.takerTokenId!.toString(),
-          speciesRoot: a.speciesRoot!.toLowerCase() as Hex,
+          makerTokenIds: a.makerTokenIds!.map(String),
+          takerTokenIds: a.takerTokenIds!.map(String),
           makerEth: a.makerEth!.toString(),
           takerEth: a.takerEth!.toString(),
           fee: a.fee!.toString(),
@@ -125,7 +123,7 @@ export async function getHistory(filter: { address?: Address; kinds?: ChainEvent
   let list = [...state.events.values()];
   if (filter.kinds) list = list.filter((e) => filter.kinds!.includes(e.kind));
   if (a) list = list.filter((e) => e.maker === a || (e.kind === "executed" && e.taker === a));
-  if (filter.tokenId) list = list.filter((e) => e.kind === "executed" && (e.makerTokenId === filter.tokenId || e.takerTokenId === filter.tokenId));
+  if (filter.tokenId) list = list.filter((e) => e.kind === "executed" && (e.makerTokenIds.includes(filter.tokenId!) || e.takerTokenIds.includes(filter.tokenId!)));
   list.sort((x, y) => (BigInt(y.blockNumber) === BigInt(x.blockNumber) ? y.logIndex - x.logIndex : Number(BigInt(y.blockNumber) - BigInt(x.blockNumber))));
   const executed = [...state.events.values()].filter((e) => e.kind === "executed");
   return {

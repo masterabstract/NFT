@@ -21,12 +21,12 @@ export default async function Home() {
       <section className="grid gap-10 pb-14 pt-6 md:grid-cols-[1.3fr_1fr] md:items-end">
         <div>
           <h1 className="font-display text-[2.6rem] font-bold leading-[1.02] tracking-tight text-balance sm:text-6xl" style={{ fontStretch: "88%" }}>
-            Your dragon for the species you want.
+            Your dragons for the ones you want.
             <br />
             <span className="text-mist">In a single transaction.</span>
           </h1>
           <p className="mt-5 max-w-[34rem] text-lg text-mist">
-            A swap desk for {name} only. Offer one of your dragons for any dragon of another species: every holder of that species can accept. Your dragons stay in your wallet until the trade, and every trade goes through in full or not at all.
+            A swap desk for {name} only. Offer one or several of your dragons for one or several others: a precise dragon, or any dragon with the traits you pick (species, origin, outfit color, tier). Anyone who owns them can accept. Your dragons stay in your wallet until the trade, and every trade goes through in full or not at all.
           </p>
           {TRADING_ENABLED ? (
             <div className="mt-7 flex flex-wrap gap-3">
@@ -46,15 +46,15 @@ export default async function Home() {
         <ol className="space-y-4 border-l border-brass/40 pl-6 text-[15px]">
           <li>
             <p className="font-medium">1. You build the offer</p>
-            <p className="text-mist">The dragon you give, the species you want, and ETH on top if needed.</p>
+            <p className="text-mist">The dragons you give, the dragons or traits you want, and ETH on top if needed.</p>
           </li>
           <li>
             <p className="font-medium">2. You sign it, for free</p>
             <p className="text-mist">A simple signature in your wallet. No NFT moves.</p>
           </li>
           <li>
-            <p className="font-medium">3. A holder of that species accepts</p>
-            <p className="text-mist">The contract checks the species and swaps the two dragons in one go. A flat 0.001 ETH fee, plus 1% of any ETH added to the trade.</p>
+            <p className="font-medium">3. Someone who owns them accepts</p>
+            <p className="text-mist">The contract checks every dragon against your request and swaps them all in one go. A flat 0.001 ETH fee, plus 1% of any ETH added to the trade.</p>
           </li>
         </ol>
       </section>

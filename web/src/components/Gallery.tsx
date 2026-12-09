@@ -91,9 +91,9 @@ function SpeciesTile({ s }: { s: SpeciesInfo }) {
           </ul>
         </div>
       )}
-      {TRADING_ENABLED && s.registered !== false && (
+      {TRADING_ENABLED && (
         <div className="mt-auto flex flex-wrap gap-2 px-1 pt-3 text-sm">
-          <Link href={`/propose?species=${s.root}`} className="rounded-full border border-line px-3 py-1 hover:border-brass">Ask for one</Link>
+          <Link href={`/propose?species=${encodeURIComponent(s.label)}`} className="rounded-full border border-line px-3 py-1 hover:border-brass">Ask for one</Link>
           {mine.length > 0 && <Link href={`/propose?giveSpecies=${s.root}`} className="rounded-full border border-line px-3 py-1 hover:border-brass">Offer one</Link>}
         </div>
       )}

@@ -79,6 +79,19 @@ export const trocExchangeAbi = [
   },
   {
     "type": "function",
+    "name": "MAX_TOKENS_PER_SIDE",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "OFFER_TYPEHASH",
     "inputs": [],
     "outputs": [
@@ -142,14 +155,14 @@ export const trocExchangeAbi = [
             "internalType": "address"
           },
           {
-            "name": "makerTokenId",
-            "type": "uint256",
-            "internalType": "uint256"
+            "name": "makerTokenIds",
+            "type": "uint256[]",
+            "internalType": "uint256[]"
           },
           {
-            "name": "speciesRoot",
-            "type": "bytes32",
-            "internalType": "bytes32"
+            "name": "wantRoots",
+            "type": "bytes32[]",
+            "internalType": "bytes32[]"
           },
           {
             "name": "makerEth",
@@ -308,14 +321,14 @@ export const trocExchangeAbi = [
             "internalType": "address"
           },
           {
-            "name": "makerTokenId",
-            "type": "uint256",
-            "internalType": "uint256"
+            "name": "makerTokenIds",
+            "type": "uint256[]",
+            "internalType": "uint256[]"
           },
           {
-            "name": "speciesRoot",
-            "type": "bytes32",
-            "internalType": "bytes32"
+            "name": "wantRoots",
+            "type": "bytes32[]",
+            "internalType": "bytes32[]"
           },
           {
             "name": "makerEth",
@@ -350,14 +363,14 @@ export const trocExchangeAbi = [
         "internalType": "bytes"
       },
       {
-        "name": "takerTokenId",
-        "type": "uint256",
-        "internalType": "uint256"
+        "name": "takerTokenIds",
+        "type": "uint256[]",
+        "internalType": "uint256[]"
       },
       {
-        "name": "proof",
-        "type": "bytes32[]",
-        "internalType": "bytes32[]"
+        "name": "proofs",
+        "type": "bytes32[][]",
+        "internalType": "bytes32[][]"
       }
     ],
     "outputs": [
@@ -394,14 +407,14 @@ export const trocExchangeAbi = [
             "internalType": "address"
           },
           {
-            "name": "makerTokenId",
-            "type": "uint256",
-            "internalType": "uint256"
+            "name": "makerTokenIds",
+            "type": "uint256[]",
+            "internalType": "uint256[]"
           },
           {
-            "name": "speciesRoot",
-            "type": "bytes32",
-            "internalType": "bytes32"
+            "name": "wantRoots",
+            "type": "bytes32[]",
+            "internalType": "bytes32[]"
           },
           {
             "name": "makerEth",
@@ -480,7 +493,7 @@ export const trocExchangeAbi = [
   },
   {
     "type": "function",
-    "name": "isInSpecies",
+    "name": "isInSet",
     "inputs": [
       {
         "name": "root",
@@ -505,26 +518,7 @@ export const trocExchangeAbi = [
         "internalType": "bool"
       }
     ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "isSpeciesRoot",
-    "inputs": [
-      {
-        "name": "",
-        "type": "bytes32",
-        "internalType": "bytes32"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "bool",
-        "internalType": "bool"
-      }
-    ],
-    "stateMutability": "view"
+    "stateMutability": "pure"
   },
   {
     "type": "function",
@@ -570,14 +564,14 @@ export const trocExchangeAbi = [
             "internalType": "address"
           },
           {
-            "name": "makerTokenId",
-            "type": "uint256",
-            "internalType": "uint256"
+            "name": "makerTokenIds",
+            "type": "uint256[]",
+            "internalType": "uint256[]"
           },
           {
-            "name": "speciesRoot",
-            "type": "bytes32",
-            "internalType": "bytes32"
+            "name": "wantRoots",
+            "type": "bytes32[]",
+            "internalType": "bytes32[]"
           },
           {
             "name": "makerEth",
@@ -664,44 +658,8 @@ export const trocExchangeAbi = [
   },
   {
     "type": "function",
-    "name": "registerSpecies",
-    "inputs": [
-      {
-        "name": "roots",
-        "type": "bytes32[]",
-        "internalType": "bytes32[]"
-      },
-      {
-        "name": "labels",
-        "type": "string[]",
-        "internalType": "string[]"
-      },
-      {
-        "name": "tokenCounts",
-        "type": "uint256[]",
-        "internalType": "uint256[]"
-      }
-    ],
-    "outputs": [],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
     "name": "renounceOwnership",
     "inputs": [],
-    "outputs": [],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "revokeSpecies",
-    "inputs": [
-      {
-        "name": "root",
-        "type": "bytes32",
-        "internalType": "bytes32"
-      }
-    ],
     "outputs": [],
     "stateMutability": "nonpayable"
   },
@@ -720,7 +678,7 @@ export const trocExchangeAbi = [
   },
   {
     "type": "function",
-    "name": "speciesLeaf",
+    "name": "tokenLeaf",
     "inputs": [
       {
         "name": "tokenId",
@@ -895,22 +853,16 @@ export const trocExchangeAbi = [
         "internalType": "address"
       },
       {
-        "name": "makerTokenId",
-        "type": "uint256",
+        "name": "makerTokenIds",
+        "type": "uint256[]",
         "indexed": false,
-        "internalType": "uint256"
+        "internalType": "uint256[]"
       },
       {
-        "name": "takerTokenId",
-        "type": "uint256",
+        "name": "takerTokenIds",
+        "type": "uint256[]",
         "indexed": false,
-        "internalType": "uint256"
-      },
-      {
-        "name": "speciesRoot",
-        "type": "bytes32",
-        "indexed": false,
-        "internalType": "bytes32"
+        "internalType": "uint256[]"
       },
       {
         "name": "makerEth",
@@ -992,44 +944,6 @@ export const trocExchangeAbi = [
   },
   {
     "type": "event",
-    "name": "SpeciesRegistered",
-    "inputs": [
-      {
-        "name": "root",
-        "type": "bytes32",
-        "indexed": true,
-        "internalType": "bytes32"
-      },
-      {
-        "name": "label",
-        "type": "string",
-        "indexed": false,
-        "internalType": "string"
-      },
-      {
-        "name": "tokenCount",
-        "type": "uint256",
-        "indexed": false,
-        "internalType": "uint256"
-      }
-    ],
-    "anonymous": false
-  },
-  {
-    "type": "event",
-    "name": "SpeciesRevoked",
-    "inputs": [
-      {
-        "name": "root",
-        "type": "bytes32",
-        "indexed": true,
-        "internalType": "bytes32"
-      }
-    ],
-    "anonymous": false
-  },
-  {
-    "type": "event",
     "name": "TreasuryUpdated",
     "inputs": [
       {
@@ -1091,6 +1005,27 @@ export const trocExchangeAbi = [
   },
   {
     "type": "error",
+    "name": "DuplicateToken",
+    "inputs": [
+      {
+        "name": "tokenId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "EmptyTrade",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "EmptyWant",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "EnforcedPause",
     "inputs": []
   },
@@ -1143,17 +1078,23 @@ export const trocExchangeAbi = [
   },
   {
     "type": "error",
+    "name": "InvalidProof",
+    "inputs": [
+      {
+        "name": "slot",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ]
+  },
+  {
+    "type": "error",
     "name": "InvalidShortString",
     "inputs": []
   },
   {
     "type": "error",
     "name": "InvalidSignature",
-    "inputs": []
-  },
-  {
-    "type": "error",
-    "name": "InvalidSpeciesProof",
     "inputs": []
   },
   {
@@ -1257,11 +1198,6 @@ export const trocExchangeAbi = [
   },
   {
     "type": "error",
-    "name": "SameToken",
-    "inputs": []
-  },
-  {
-    "type": "error",
     "name": "StringTooLong",
     "inputs": [
       {
@@ -1278,7 +1214,7 @@ export const trocExchangeAbi = [
   },
   {
     "type": "error",
-    "name": "UnknownSpecies",
+    "name": "TooManyTokens",
     "inputs": []
   },
   {

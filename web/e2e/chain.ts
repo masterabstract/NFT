@@ -22,7 +22,7 @@ export const USERS = {
 } as const satisfies Record<string, Address>;
 export type User = keyof typeof USERS;
 
-export const FEE = 1_000_000_000_000_000n;
+export const FEE = 1_000_000_000_000_000n; // 0,001 ETH
 export const eth = (s: string) => BigInt(Math.round(Number(s) * 1e6)) * 1_000_000_000_000n;
 
 export async function rpc<T = unknown>(method: string, params: unknown[] = []): Promise<T> {

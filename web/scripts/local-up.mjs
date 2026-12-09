@@ -83,34 +83,8 @@ async function main() {
     "",
   ].join("\n");
   writeFileSync(join(web, ".env.local"), env);
-  if (!fork) await registerDemoSpecies(dep.exchange);
   if (existsSync(join(web, ".data"))) rmSync(join(web, ".data"), { recursive: true, force: true });
   console.log(`\nweb/.env.local ecrit (${fork ? "copie de Mainnet" : "demo locale"}).\nCollection : ${dep.collection}\nEchange    : ${dep.exchange}\nLancez maintenant : npm run dev`);
-}
-
-/**
- * DEMO UNIQUEMENT : enregistre dans le contrat les 16 especes FICTIVES de la collection de test
- * (meme regle que src/lib/mockArt.ts : espece = (id - 1) modulo 16, ids 1..36), avec le compte 0
- * d'anvil (owner du contrat local). Les racines sont calculees comme le fait le serveur
- * (src/lib/species.ts). Le test d'integration verifie que le site les voit bien "enregistrees".
- */
-async function registerDemoSpecies(exchange) {
-  const { StandardMerkleTree } = await import("@openzeppelin/merkle-tree");
-  const { createWalletClient, createPublicClient, http, parseAbi } = await import("viem");
-  const { privateKeyToAccount } = await import("viem/accounts");
-  const { foundry } = await import("viem/chains");
-  const SPECIES = ["Ember", "Frost", "Moss", "Storm", "Tide", "Dune", "Ash", "Bloom", "Shade", "Spark", "Stone", "Mist", "Thorn", "Gale", "Glow", "Rust"];
-  const TOTAL = 36;
-  const groups = SPECIES.map(() => []);
-  for (let id = 1; id <= TOTAL; id++) groups[(id - 1) % 16].push(String(id));
-  const roots = groups.map((ids) => StandardMerkleTree.of(ids.map((id) => [id]), ["uint256"]).root);
-  const abi = parseAbi(["function registerSpecies(bytes32[] roots, string[] labels, uint256[] tokenCounts)"]);
-  const account = privateKeyToAccount(ANVIL_KEY0);
-  const wallet = createWalletClient({ account, chain: foundry, transport: http(RPC) });
-  const pub = createPublicClient({ chain: foundry, transport: http(RPC) });
-  const hash = await wallet.writeContract({ address: exchange, abi, functionName: "registerSpecies", args: [roots, SPECIES, groups.map((g) => BigInt(g.length))] });
-  await pub.waitForTransactionReceipt({ hash });
-  console.log("16 especes de test enregistrees dans le contrat local.");
 }
 
 main().catch((e) => {

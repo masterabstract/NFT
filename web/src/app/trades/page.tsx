@@ -91,7 +91,7 @@ function Dashboard() {
         ) : list.data?.offers.length ? (
           <div className="space-y-2">{list.data.offers.map((o) => <OfferRow key={o.id} stored={o} me={address} ranks={list.data.ranks} />)}</div>
         ) : (
-          <Empty title={tab === "recues" ? "No offer asks for a species you own right now" : tab === "envoyees" ? "You have no open offers" : "No history yet"}>
+          <Empty title={tab === "recues" ? "No open offer asks for dragons you own right now" : tab === "envoyees" ? "You have no open offers" : "No history yet"}>
             <Link href="/propose" className="text-brass underline underline-offset-2">Propose a trade</Link>
           </Empty>
         )}

@@ -1,16 +1,16 @@
 # Pocket Dragons Swap : place de troc NFT pour une seule collection Ethereum
 
-Pocket Dragons Swap permet d'échanger des NFT ERC-721 d'**une seule collection** directement de wallet à wallet, sur **Ethereum uniquement**. Les échanges se font **par espèce** (trait `species` de la collection, 16 espèces pour Pocket Dragons) :
+Pocket Dragons Swap permet d'échanger des NFT ERC-721 d'**une seule collection** directement de wallet à wallet, sur **Ethereum uniquement**. Depuis la **version 3** du contrat, les échanges sont **libres en quantité** et se font **par traits** :
 
-- l'auteur d'une offre donne **un dragon précis** et demande **n'importe quel dragon d'une autre espèce**, en **1 contre 1**, avec un éventuel complément en ETH, puis **signe** l'offre (gratuit, aucun NFT ne bouge) ;
-- **tout détenteur de l'espèce demandée** peut accepter, en choisissant lequel de ses dragons de cette espèce il donne. Il peut aussi faire une contre-offre, qui n'est alors adressée qu'à l'auteur ;
-- à l'acceptation, le contrat `TrocExchange` vérifie tout, **y compris l'espèce du dragon donné**, et échange les deux dragons et l'ETH **dans une seule transaction**. Si une seule vérification échoue, rien ne se passe ;
-- la **liste officielle des 16 espèces** est enregistrée dans le contrat par l'administrateur (page Admin) : c'est elle qui permet au contrat de vérifier lui-même l'espèce (voir §8) ;
-- il n'y a plus d'échange NFT précis contre NFT précis : uniquement par espèce ;
+- l'auteur d'une offre donne **de 0 à 10 dragons précis** et demande **de 0 à 10 dragons**. Chaque dragon demandé est soit **un dragon précis** (#137), soit **n'importe quel dragon ayant les traits choisis** : Species, Origin, Outfit Color, Tier, seuls ou combinés (par exemple « Species: Acid + Outfit Color: Water »). 2 contre 1, 1 contre 3, 3 contre 1 : aucune règle de quantité. Un complément en ETH peut être demandé ou ajouté (d'un seul côté). Puis il **signe** l'offre (gratuit, aucun NFT ne bouge) ;
+- **toute personne qui détient de quoi remplir chaque ligne demandée** (un dragon différent par ligne) peut accepter, en choisissant ses dragons. Elle peut aussi faire une contre-offre, qui n'est alors adressée qu'à l'auteur ;
+- à l'acceptation, le contrat `TrocExchange` vérifie tout, **y compris que chaque dragon reçu correspond à ce que l'auteur a signé**, et échange tous les dragons et l'ETH **dans une seule transaction**. Si une seule vérification échoue, rien ne se passe ;
+- il n'y a **plus de liste officielle d'espèces** à enregistrer par l'administrateur : chaque offre porte sa propre liste signée (voir §8) ;
+- cas particuliers permis : vendre des dragons contre de l'ETH seulement, ou proposer de l'ETH (déposé) contre des dragons ;
 - **commissions**, versées à la trésorerie : **0,001 ETH fixe** par échange réussi, payé par la personne qui accepte, **plus 1 % de l'ETH ajouté** à l'échange s'il y en a, retenu sur l'ETH reçu (exemple : 0,1 ETH demandé, l'auteur touche 0,099 ETH). Ces deux montants sont des constantes du contrat : personne ne peut les modifier après le déploiement ;
 - l'historique est lu **directement sur la blockchain** et chaque transaction peut être vérifiée ;
-- la galerie affiche **une carte par espèce** (pas chaque NFT), et tes dragons sont regroupés par espèce (« You own ×2 ») ; pour proposer, tu choisis une espèce que tu possèdes, puis le dragon précis si tu en as plusieurs ;
-- le **numéro affiché** d'un dragon est son **rang de rareté OpenSea** (par exemple « #1 424 » pour le jeton 137). S'il n'est pas connu, le site affiche « Token 137 » pour ne jamais confondre les deux ;
+- la galerie affiche **une carte par espèce** (pas chaque NFT), et tes dragons sont regroupés par espèce (« You own ×2 ») ; pour proposer, tu ouvres une espèce et tu coches un ou plusieurs dragons ;
+- le **numéro affiché** d'un dragon est **# suivi de son numéro de jeton** (#137) ;
 - **l'interface du site est en anglais** (ce guide reste en français) ;
 - **connexion avec Privy** : MetaMask et autres wallets, WalletConnect, ou e-mail avec wallet intégré.
 
@@ -53,13 +53,14 @@ Sur Sepolia, aucune transaction n'est simulée. Avant une exécution ou une annu
 
 | Suite | Commande | Résultat |
 |---|---|---|
-| Contrat : unitaires, attaques, espèces, commissions, fuzz | `forge test` | 64/64 |
+| Contrat v3 : unitaires (1 contre 1, 2 contre 1, 1 contre 3, 10 contre 1, par trait, dragon précis, vente et achat contre ETH), attaques, commissions, fuzz | `forge test` | 70/70 |
 | Contrat : invariants (milliers d'actions aléatoires) | `forge test` | 3/3 |
-| Site : hash EIP-712, arbres d'espèces, formats ETH, numéro affiché | `npm test` | 13/13 |
-| Intégration : API + vraies transactions locales | `npm run test:integration` | 40/40 |
-| **Navigateur de bout en bout** | `npm run test:e2e` | 14/14 |
-| Mode Mainnet lecture seule (chaîne locale qui se présente comme Mainnet, doublure OpenSea avec trait `species` et rang de rareté) | `bash e2e-readonly/fake-mainnet.sh`, puis `npm run test:e2e:readonly` | 8/8 |
-| Copie de Mainnet | `npm run test:fork` | **non relancé** après le passage aux espèces (compile, mais pas exécuté) |
+| Site : hash EIP-712 (tableaux), libellés, répartition d'un dragon par ligne | `npm test` | 21/21 |
+| Intégration : API + vraies transactions locales | `npm run test:integration` | 49/49 |
+| **Navigateur de bout en bout** | `npm run test:e2e` | 15/15 |
+| Répétition du mode Mainnet réel (chaîne locale qui se présente comme Mainnet, vrai script de déploiement) | `bash web/e2e-mainnet/rehearsal.sh`, puis `npm run test:e2e:mainnet` | 4/4 |
+| Mode Mainnet lecture seule (doublure OpenSea) | `bash e2e-readonly/fake-mainnet.sh`, puis `npm run test:e2e:readonly` | 8/8 |
+| Copie de Mainnet | `npm run test:fork` | **non relancé** en version 3 (compile, mais pas exécuté : Mainnet injoignable depuis mon environnement) |
 
 La correspondance précise entre les 10 priorités et les tests est dans **`docs/VERIFICATION.md`**.
 
@@ -67,8 +68,8 @@ La correspondance précise entre les 10 priorités et les tests est dans **`docs
 - la **vraie collection officielle** sur une copie de Mainnet (§5) : je ne peux pas joindre Mainnet depuis mon environnement ;
 - l'extension **MetaMask réelle** et **WalletConnect** sur téléphone. Les tests navigateur utilisent un wallet de test qui se comporte comme MetaMask (détection EIP-6963, connexion, changement de réseau, signatures réelles) ;
 - **Supabase** (le code est prêt, y compris la recherche « offres que je peux accepter » ; le stockage testé est le fichier local) ;
-- les **vrais rangs de rareté** : je n'ai pas pu vérifier sur OpenSea que « #1 424 » est bien le rang (le site d'OpenSea m'est inaccessible). Vérifie sur ton site que le jeton 137 affiche bien #1 424 ;
-- les **vraies espèces de Pocket Dragons** : testées avec une doublure d'OpenSea. Vérifie sur ton site que la page Admin affiche bien 16 espèces et que leurs effectifs sont justes ;
+- les **vrais traits de Pocket Dragons** (Species, Origin, Outfit Color, Tier) : testés avec une collection de test qui porte les mêmes noms de traits. Vérifie sur ton site que les listes déroulantes de « Build a trade » affichent les bonnes valeurs et les bons effectifs ;
+- le **registre de transfert de la collection** : la collection de test n'en a pas. Sur Mainnet, l'équipe Pocket Dragons doit autoriser le contrat (voir §6 ter) ;
 - le **déploiement Sepolia** réel (§6).
 
 ## 3. Installation sous Windows
@@ -213,19 +214,17 @@ Tout est gratuit, aucun vrai ETH n'est utilisé. La collection officielle n'exis
 7. Dans `web/.env.local` (modèle : `.env.example`) : `SPECIES_TRAIT` si le trait ne s'appelle pas `species`, `NEXT_PUBLIC_CHAIN_ID=11155111`, les deux adresses, `RPC_URL`, `EXCHANGE_DEPLOY_BLOCK` (bloc de déploiement, visible sur Etherscan), `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` (gratuit sur https://cloud.reown.com).
 8. **Hébergement** (Vercel par exemple) : crée un projet Supabase gratuit, exécute `web/supabase/schema.sql` dans l'éditeur SQL, puis renseigne `SUPABASE_URL` et `SUPABASE_SERVICE_ROLE_KEY` dans les variables **serveur** de l'hébergeur.
 
-9. **Enregistrer les espèces** : connecte-toi au site avec le wallet owner du contrat, ouvre **Admin**, attends que la liste soit complète, puis clique « Register N species in the contract » (une transaction). Sans cette étape, aucune offre ne peut être créée.
+Diagnostic à tout moment : http://localhost:3000/api/status (réseau, collection, contrat, mode de lecture) et http://localhost:3000/api/traits (traits et valeurs détectés).
 
-Diagnostic à tout moment : http://localhost:3000/api/status (réseau, collection, contrat, mode de lecture) et http://localhost:3000/api/species (espèces détectées).
-
-> **Nouvelle version du contrat** : le passage aux espèces change le contrat (version 2). Un contrat déjà déployé en version 1 sur Sepolia ne fonctionne plus avec le site : il faut redéployer (étape 6), et réexécuter `web/supabase/schema.sql` (il ajoute les colonnes d'espèce).
+> **Nouvelle version du contrat** : les échanges multi-dragons par traits changent le contrat (version 3). Un contrat version 2 ne fonctionne plus avec le site : il faut redéployer (voir §6 ter) et réexécuter `web/supabase/schema.sql`.
 
 ## 6 bis. Déployer sur Mainnet (vraies transactions)
 
 Choix du porteur du projet : **ton wallet personnel est à la fois administrateur et trésorerie**, la commission fixe de 0,001 ETH est payée par la personne qui accepte, et 1 % de l'ETH échangé est retenu sur l'ETH reçu. Conseil : un wallet **dédié** au site (idéalement sur une clé Ledger ou Trezor), pas celui de tous les jours. L'administration pourra être transférée plus tard à un Safe (`transferOwnership` puis `acceptOwnership`).
 
-Ce qui a été répété en local avant (chaîne qui se présente comme Mainnet, vrai script de déploiement) : le script refuse sans confirmation, refuse une autre collection, déploie ; puis enregistrement des espèces, offre, acceptation, commission versée à la trésorerie, historique (`bash web/e2e-mainnet/rehearsal.sh`, puis `npm run test:e2e:mainnet` : 5/5).
+Ce qui a été répété en local avant (chaîne qui se présente comme Mainnet, vrai script de déploiement) : le script refuse sans confirmation, refuse une autre collection, déploie ; puis offre, acceptation, commission versée à la trésorerie, historique (`bash web/e2e-mainnet/rehearsal.sh`, puis `npm run test:e2e:mainnet` : 4/4 en version 3).
 
-**Coût indicatif** (frais de réseau, payés par ton wallet) : déploiement environ 2,15 millions de gas, soit environ 0,004 ETH à 2 gwei et 0,04 ETH à 20 gwei ; enregistrement des 16 espèces : une transaction de plus. Prévois environ **0,02 ETH** sur le wallet, et vérifie le prix du gas sur https://etherscan.io/gastracker avant.
+**Coût indicatif** (frais de réseau, payés par ton wallet) : déploiement environ 2,15 millions de gas, soit environ 0,004 ETH à 2 gwei et 0,04 ETH à 20 gwei . Prévois environ **0,02 ETH** sur le wallet, et vérifie le prix du gas sur https://etherscan.io/gastracker avant.
 
 ### Étape 1 : préparer le wallet dans Foundry (sans clé en clair)
 
@@ -285,9 +284,28 @@ Puis **Deployments > ⋯ > Redeploy** (les variables `NEXT_PUBLIC_` ne s'appliqu
 ### Étape 5 : vérifier, puis ouvrir
 
 1. Ouvre `https://ton-site.vercel.app/api/status`. Tu dois voir `"env":"mainnet"`, `"tradingEnabled":true`, `"exchange":{..."consistent":true}`, `"storage":"supabase"`, `"opensea":{"enabled":true,"lastError":null}`. Si une valeur diffère, ne va pas plus loin et envoie-moi ce texte.
-2. Connecte-toi au site avec le wallet administrateur, ouvre **Admin**, attends la liste complète des 16 espèces, clique **Register 16 species in the contract** et confirme dans le wallet.
-3. **Premier échange de test** entre deux de tes propres wallets, sans ETH ajouté : un dragon contre une espèce. Vérifie sur Etherscan que les deux dragons ont changé de main et que 0,001 ETH est arrivé sur le contrat (bouton **Pay out fees** pour le verser à ta trésorerie).
-4. En cas de problème : bouton **Pause trading** dans Admin. Les échanges s'arrêtent, mais chacun peut toujours annuler ses offres et retirer son dépôt.
+2. **Premier échange de test** entre deux de tes propres wallets, sans ETH ajouté : un dragon contre un dragon précis. Vérifie sur Etherscan que les deux dragons ont changé de main et que 0,001 ETH est arrivé sur le contrat (bouton **Pay out fees** pour le verser à ta trésorerie).
+3. En cas de problème : bouton **Pause trading** dans Admin. Les échanges s'arrêtent, mais chacun peut toujours annuler ses offres et retirer son dépôt.
+
+## 6 ter. Passer à la version 3 (échanges multi-dragons par traits)
+
+Le contrat version 2 (`0x2590ea410c8beBeC8D04aEA83265044dF08BF789`) ne connaît que l'échange 1 contre 1 par espèce. La version 3 est un **nouveau contrat, à une nouvelle adresse**. Étapes, dans cet ordre :
+
+1. **Déployer** la version 3 exactement comme au §6 bis (étapes 1 à 3, même commande `forge script script/Deploy.s.sol` avec `CONFIRM_MAINNET`), puis la **vérifier sur Etherscan**. Note la nouvelle adresse et le numéro de bloc.
+2. **Demander à l'équipe Pocket Dragons d'autoriser la NOUVELLE adresse** dans le registre de transfert de la collection. Sans cette autorisation, toute acceptation échoue avec l'erreur `0x1de5204e` (voir plus bas), comme avec la version 2.
+3. **Supabase** : SQL Editor, coller tout `web/supabase/schema.sql`, Run. Les anciennes offres (version 2) sont supprimées : elles ne pourraient de toute façon plus être exécutées par le nouveau contrat.
+4. **Vercel** : remplacer `NEXT_PUBLIC_EXCHANGE_ADDRESS` et `EXCHANGE_DEPLOY_BLOCK`, puis Redeploy.
+5. Vérifier `/api/status` (`"consistent":true`), puis faire un échange de test entre deux de tes wallets.
+
+Il n'y a **plus d'étape « Register species »** : rien à enregistrer dans le contrat.
+
+**Le contrat actuel est-il encore bloqué par la collection ?** La collection Pocket Dragons utilise le registre de transfert d'OpenSea. Tant que l'équipe n'a pas autorisé le contrat d'échange, la collection refuse les transferts qu'il fait, avec l'erreur `0x1de5204e` (`UnauthorizedTransfer`). Pour vérifier sans rien dépenser, dans PowerShell (remplace `TON_RPC` par ton URL Alchemy, `TON_WALLET` par un wallet qui possède le dragon `ID` et qui a déjà autorisé le contrat pour ce dragon) :
+
+```powershell
+cast call 0x49a102A0c04723739F601C158b5d13920aB59D4D "transferFrom(address,address,uint256)" TON_WALLET TON_WALLET ID --from ADRESSE_DU_CONTRAT --rpc-url TON_RPC
+```
+
+Réponse `0x` : la collection autorise le contrat. Erreur contenant `0x1de5204e` : il est toujours bloqué. Cet appel est une simulation : aucune transaction n'est envoyée.
 
 ## 7. Lancer les tests
 
@@ -308,39 +326,39 @@ La suite remet elle-même la blockchain locale à zéro à chaque lancement.
 
 ## 8. Fonctionnement détaillé
 
-**Signer une offre** : le maker autorise une fois le contrat (`setApprovalForAll`) puis signe un message EIP-712 lisible dans le wallet (collection, dragon donné, espèce demandée, montants, expiration). Aucune transaction.
+**Signer une offre** : le maker autorise le contrat pour **chacun** des dragons qu'il donne (`approve`, un par un, jamais toute la collection), puis signe un message EIP-712 lisible dans le wallet (collection, dragons donnés, empreintes des dragons demandés, montants, expiration). Aucun transfert.
 
-**Comment le contrat vérifie l'espèce** : l'espèce est une métadonnée (hors blockchain). Le site lit le trait `species` de chaque dragon (via OpenSea ou `tokenURI`) et construit pour chaque espèce un **arbre de Merkle** de la liste de ses numéros. L'administrateur enregistre les 16 « empreintes » (racines) dans le contrat. Une offre contient l'empreinte de l'espèce demandée, signée par l'auteur. Quand quelqu'un accepte avec son dragon, il fournit une petite preuve que ce numéro figure dans la liste : le contrat la vérifie et refuse toute preuve fausse. Le serveur ne fait que fabriquer les preuves, il ne peut pas tricher. Si l'administrateur retire une espèce, les offres qui la demandent deviennent simplement inexécutables : il ne peut jamais faire recevoir à quelqu'un une autre espèce que celle qu'il a signée.
+**Comment le contrat vérifie les dragons reçus** : les traits sont des métadonnées (hors blockchain). Pour chaque ligne demandée, le site calcule la liste des numéros qui correspondent (un seul numéro pour un dragon précis, tous les dragons ayant les traits choisis sinon) et en fait un **arbre de Merkle**. Son « empreinte » (racine) est **signée par l'auteur** dans l'offre. Quand quelqu'un accepte, il fournit pour chaque ligne un dragon et une petite preuve que ce numéro figure dans la liste : le contrat la vérifie, refuse toute preuve fausse et refuse qu'un même dragon serve deux fois. Le serveur ne fait que fabriquer les listes et les preuves, il ne peut pas faire recevoir à l'auteur autre chose que ce qu'il a signé. La liste est **figée au moment de la signature** : si les traits d'un dragon changent ensuite, l'offre continue d'accepter exactement les dragons de la liste d'origine.
 
 **Compensation ETH**
 - *Je demande X ETH* : payé par le taker au moment d'accepter (`X + 0,001 ETH`). L'auteur reçoit X moins 1 %.
 - *J'ajoute X ETH* : le maker n'étant pas présent à l'exécution, il dépose X ETH sur le contrat avant de signer. Ce dépôt reste à lui et se retire à tout moment (onglet « Dépôt et sécurité »). Seul l'ETH est déposé, jamais les NFT.
 
-**Contre-offre** : nouvelle offre signée par un détenteur de l'espèce demandée, adressée **uniquement** à l'auteur de l'offre d'origine (préremplie : je donne mon dragon de l'espèce demandée, je demande l'espèce du dragon proposé).
+**Contre-offre** : nouvelle offre signée par quelqu'un qui pouvait accepter l'offre d'origine, adressée **uniquement** à son auteur (préremplie : je donne les dragons qui remplissent sa demande, je demande précisément les dragons qu'il proposait, ETH inversé ; tout reste modifiable).
 
 **Annuler** : `cancelOffer` (une offre) ou `cancelAllOffers` (toutes). Transactions on-chain, définitives.
 
-**Refuser** : uniquement pour une offre adressée à un wallet précis (contre-offre). Statut hors chaîne, signé par le destinataire. Une offre ouverte à toute une espèce ne se refuse pas : elle reste disponible pour les autres détenteurs.
+**Refuser** : uniquement pour une offre adressée à un wallet précis (contre-offre). Statut hors chaîne, signé par le destinataire. Une offre ouverte à tous ne se refuse pas : elle reste disponible pour les autres.
 
 **Expiration** : choisie à la création (24 h à 30 jours), vérifiée par le contrat avec l'heure de la blockchain.
 
-**Historique** : `/historique` lit les événements `OfferExecuted`, `OfferCancelled` et `AllOffersCancelled` du contrat. `/historique/tx/<hash>` relit le reçu de la transaction et contrôle : succès, bon contrat, deux dragons transférés, commission exacte, montant ETH.
+**Historique** : `/historique` lit les événements `OfferExecuted`, `OfferCancelled` et `AllOffersCancelled` du contrat. `/historique/tx/<hash>` relit le reçu de la transaction et contrôle : succès, bon contrat, nombre de dragons transférés, commission exacte, montant ETH.
 
-**Administration** (owner du contrat) : liste officielle des espèces (enregistrer, retirer), pause et reprise, trésorerie, versement des commissions, masquage d'offres abusives. La pause n'empêche jamais un utilisateur d'annuler ou de retirer son dépôt.
+**Administration** (owner du contrat) : pause et reprise, trésorerie, versement des commissions, masquage d'offres abusives. La pause n'empêche jamais un utilisateur d'annuler ou de retirer son dépôt.
 
 ## 9. Mainnet : ce qui a été fait et ce qui reste conseillé
 
 - [x] Autorisation explicite du porteur du projet (2 décembre 2026) ; verrous de `Deploy.s.sol` et du site remplacés par une confirmation obligatoire et un double verrou.
-- [x] Répétition générale locale du déploiement et d'un échange complet (`npm run test:e2e:mainnet`, 5/5).
+- [x] Répétition générale locale du déploiement et d'un échange complet (`npm run test:e2e:mainnet`, 4/4 en version 3).
 - [ ] Choix assumé du porteur : pas de Sepolia, pas d'audit externe, wallet personnel comme owner au lieu d'un Safe.
 - [ ] Conseillé : un premier échange de petite valeur entre deux de tes wallets, puis seulement ouvrir au public.
 - [ ] Conseillé plus tard : transférer l'administration à un Safe, audit externe.
 
 ## 10. Limites connues
 
-- Échanges 1 contre 1 uniquement, par espèce (pas de lot, pas de vente contre ETH seul).
-- Si les métadonnées d'un dragon changent d'espèce après l'enregistrement, l'empreinte calculée par le site ne correspond plus : la page Admin affiche alors l'espèce « Not registered », il faut la réenregistrer, et les anciennes offres de cette espèce deviennent inexécutables.
-- Un dragon sans trait `species` ne peut pas être échangé.
+- 10 dragons au plus de chaque côté d'une offre.
+- Une demande par traits est figée à la signature : un dragon dont les traits changent après coup reste accepté (ou refusé) selon la liste d'origine.
+- Les traits utilisables sont Species, Origin, Outfit Color et Tier (variable serveur `TRADE_TRAITS` pour en changer).
 - Lecture des propriétaires : jusqu'à 10 000 NFT par défaut, plus rapide si la collection est ERC721Enumerable. Au-delà, brancher un indexeur.
 - Limitation de débit en mémoire : suffisante pour une instance, pas pour plusieurs.
 

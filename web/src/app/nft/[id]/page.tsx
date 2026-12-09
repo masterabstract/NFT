@@ -16,8 +16,7 @@ export default function TokenPage({ params }: { params: Promise<{ id: string }> 
   const token = data?.tokens[0];
   const catalog = useSpecies(undefined, !!token);
   const label = speciesOfToken(token, catalog.data?.trait);
-  const sp = catalog.data?.species.find((s) => s.label.toLowerCase() === label?.toLowerCase());
-  const asking = useOffers({ species: sp?.root, status: "active" }, TRADING_ENABLED && !!sp);
+  const asking = useOffers({ fits: id, status: "active" }, TRADING_ENABLED);
   const isOwner = !!address && token?.owner === address;
 
   if (!/^\d+$/.test(id)) return <Notice tone="error">Invalid token number.</Notice>;
@@ -57,9 +56,9 @@ export default function TokenPage({ params }: { params: Promise<{ id: string }> 
 
         {TRADING_ENABLED && <div className="mt-6">
           {isOwner ? (
-            <Link href={`/propose?give=${id}`} className="inline-block rounded-full bg-brass px-6 py-3 font-medium text-ink hover:bg-[#d6b46e]">Trade this dragon for a species</Link>
-          ) : sp ? (
-            <Link href={`/propose?species=${sp.root}`} className="inline-block rounded-full bg-brass px-6 py-3 font-medium text-ink hover:bg-[#d6b46e]">Ask for any {sp.label}</Link>
+            <Link href={`/propose?give=${id}`} className="inline-block rounded-full bg-brass px-6 py-3 font-medium text-ink hover:bg-[#d6b46e]">Trade this dragon</Link>
+          ) : token.owner ? (
+            <Link href={`/propose?want=${id}`} className="inline-block rounded-full bg-brass px-6 py-3 font-medium text-ink hover:bg-[#d6b46e]">Ask for this dragon</Link>
           ) : null}
         </div>}
 
@@ -76,15 +75,11 @@ export default function TokenPage({ params }: { params: Promise<{ id: string }> 
 
         {TRADING_ENABLED && (
           <>
-            {sp && (
-              <>
-                <h2 className="mt-10 font-display text-xl font-semibold">Offers asking for a {sp.label}</h2>
-                <p className="mt-1 text-sm text-mist">Any {sp.label} holder can accept these, with this dragon or another one.</p>
-                <div className="mt-3 space-y-2">
-                  {asking.data?.offers.length ? asking.data.offers.map((o) => <OfferRow key={o.id} stored={o} me={address} ranks={asking.data.ranks} />) : <p className="text-sm text-mist">None right now.</p>}
-                </div>
-              </>
-            )}
+            <h2 className="mt-10 font-display text-xl font-semibold">Offers this dragon can fill</h2>
+            <p className="mt-1 text-sm text-mist">Offers asking for this exact dragon, or for any dragon with its traits.</p>
+            <div className="mt-3 space-y-2">
+              {asking.data?.offers.length ? asking.data.offers.map((o) => <OfferRow key={o.id} stored={o} me={address} ranks={asking.data.ranks} />) : <p className="text-sm text-mist">None right now.</p>}
+            </div>
             <h2 className="mt-10 font-display text-xl font-semibold">Offers giving this dragon</h2>
             <div className="mt-3 space-y-2">
               {offers.data?.offers.length ? offers.data.offers.map((o) => <OfferRow key={o.id} stored={o} me={address} ranks={offers.data.ranks} />) : <p className="text-sm text-mist">No open offers.</p>}
