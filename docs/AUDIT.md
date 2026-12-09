@@ -1,5 +1,20 @@
 # Audit technique de Pocket Dragons Swap
 
+## Audit n°3 (9 décembre 2026, version 3 : échanges multi-dragons par traits)
+
+Changements du contrat et points vérifiés :
+
+| Point | Décision | Vérification |
+|---|---|---|
+| Quantités libres | 0 à 10 dragons de chaque côté, au moins un dragon au total ; ETH d'un seul côté | C `test_TwoForOne`, `test_OneForThreeMixedCriteria`, `test_TenForOneWorks`, `test_RevertEmptyTrade`, `test_RevertTooManyTokens` |
+| Demande par traits ou dragon précis | Une racine de Merkle signée par ligne demandée ; plus de registre d'espèces tenu par l'owner (moins de pouvoir pour l'administrateur) | C `test_OneForOneByTrait`, `test_OneForOneExactDragon`, `test_RevertTokenNotInSet`, fuzz `testFuzz_OnlySetMembersAccepted` |
+| Un dragon ne sert qu'une fois | Doublons refusés côté auteur, côté acceptant, et entre les deux | C `test_RevertDuplicateMakerToken`, `test_RevertSameDragonForTwoSlots`, `test_RevertTakerTokenIsMakerToken` ; I « meme dragon deux fois » |
+| Ordre et nombre des lignes signés | Tableau de racines haché dans la signature EIP-712 | C `test_RevertWrongSlotOrder`, `test_RevertRemovedWantSlot`, `test_RevertTamperedWant`, `test_RevertLengthMismatch` |
+| Pile trop profonde (Solidity) | Exécution découpée en fonctions internes | compilation + 73 tests |
+| Liste calculée par le site | Le serveur recalcule chaque liste à la publication et refuse une empreinte qui ne correspond pas | I « description qui ne correspond pas », I « ensemble invente » |
+
+Bloquant externe, non corrigeable par le code : la collection utilise le registre de transfert d'OpenSea (`StrictAuthorizedTransferSecurityRegistry`). Tant que l'équipe Pocket Dragons n'autorise pas l'adresse du contrat d'échange, toute acceptation échoue avec `0x1de5204e`. Le site affiche maintenant un message clair dans ce cas.
+
 ## Audit n°2 (2 décembre 2026, version 2 : échanges par espèce)
 
 Relecture complète après le passage aux échanges par espèce et l'affichage par rang de rareté : contrat, API, interface, configuration Vercel. Chaque correction est couverte par un test qui passe.

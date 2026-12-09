@@ -38,17 +38,6 @@ contract Handler is Test {
         }
         oddRoot = M.root(odd);
         evenRoot = M.root(even);
-        bytes32[] memory r = new bytes32[](2);
-        r[0] = oddRoot;
-        r[1] = evenRoot;
-        string[] memory l = new string[](2);
-        l[0] = "Odd";
-        l[1] = "Even";
-        uint256[] memory c = new uint256[](2);
-        c[0] = 6;
-        c[1] = 6;
-        vm.prank(owner_);
-        ex.registerSpecies(r, l, c);
     }
 
     function deposit(uint256 who, uint256 amount) external {
@@ -97,17 +86,30 @@ contract Handler is Test {
         ghostDeposits -= mEth;
     }
 
+    function _offer(address maker, uint256 mId, uint256 tId, uint256 mEth, uint256 tEth) internal view returns (TrocExchange.Offer memory o) {
+        o.collection = address(nft);
+        o.maker = maker;
+        o.makerTokenIds = new uint256[](1);
+        o.makerTokenIds[0] = mId;
+        o.wantRoots = new bytes32[](1);
+        o.wantRoots[0] = tId % 2 == 1 ? oddRoot : evenRoot;
+        o.makerEth = mEth;
+        o.takerEth = tEth;
+        o.expiry = block.timestamp + 1;
+        o.nonce = ex.nonces(maker);
+        o.salt = executed;
+    }
+
     function _exec(uint256 makerIdx, address taker, uint256 mId, uint256 tId, uint256 mEth, uint256 tEth) internal {
-        address maker = users[makerIdx];
-        bool isOdd = tId % 2 == 1;
-        TrocExchange.Offer memory o = TrocExchange.Offer(
-            address(nft), maker, address(0), mId, isOdd ? oddRoot : evenRoot, mEth, tEth, block.timestamp + 1, ex.nonces(maker), executed
-        );
+        TrocExchange.Offer memory o = _offer(users[makerIdx], mId, tId, mEth, tEth);
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(pks[makerIdx], ex.offerDigest(o));
-        bytes32[] memory proof = M.proof(isOdd ? odd : even, tId);
+        uint256[] memory ids = new uint256[](1);
+        ids[0] = tId;
+        bytes32[][] memory proofs = new bytes32[][](1);
+        proofs[0] = M.proof(tId % 2 == 1 ? odd : even, tId);
         uint256 value = tEth + ex.FEE(); // calcule AVANT vm.prank (sinon le prank est consomme)
         vm.prank(taker);
-        ex.executeOffer{value: value}(o, abi.encodePacked(r, s, v), tId, proof);
+        ex.executeOffer{value: value}(o, abi.encodePacked(r, s, v), ids, proofs);
     }
 
     function _pickOwned(address who, uint256 seed) internal view returns (uint256) {
@@ -142,9 +144,9 @@ contract TrocExchangeInvariantTest is Test {
         assertEq(address(ex).balance, handler.ghostDeposits() + ex.accruedFees());
     }
 
-    /// @notice Commission = exactement 0,001 ETH par echange reussi.
+    /// @notice Commission = exactement 0,0005 ETH par echange reussi.
     function invariant_FeesExactlyFixedPerTrade() public view {
-        // 0,001 ETH fixe par echange + exactement 1 % de l'ETH echange, rien d'autre.
+        // 0,0005 ETH fixe par echange + exactement 1 % de l'ETH echange, rien d'autre.
         assertEq(ex.accruedFees(), handler.executed() * ex.FEE() + handler.ghostEthFees());
     }
 

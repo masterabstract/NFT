@@ -14,8 +14,8 @@ contract ReentrantTaker is IERC721Receiver {
     TrocExchange public immutable ex;
     TrocExchange.Offer internal stored;
     bytes internal storedSig;
-    uint256 internal storedToken;
-    bytes32[] internal storedProof;
+    uint256[] internal storedIds;
+    bytes32[][] internal storedProofs;
     bool public reentryAttempted;
     bool public reentrySucceeded;
     bytes public reentryError;
@@ -28,21 +28,24 @@ contract ReentrantTaker is IERC721Receiver {
         c.setApprovalForAll(address(ex), true);
     }
 
-    function attack(TrocExchange.Offer calldata offer, bytes calldata sig, uint256 tokenId, bytes32[] calldata proof)
+    function attack(TrocExchange.Offer calldata offer, bytes calldata sig, uint256[] calldata ids, bytes32[][] calldata proofs)
         external
         payable
     {
         stored = offer;
         storedSig = sig;
-        storedToken = tokenId;
-        storedProof = proof;
-        ex.executeOffer{value: msg.value}(offer, sig, tokenId, proof);
+        storedIds = ids;
+        delete storedProofs;
+        for (uint256 i; i < proofs.length; ++i) {
+            storedProofs.push(proofs[i]);
+        }
+        ex.executeOffer{value: msg.value}(offer, sig, ids, proofs);
     }
 
     function onERC721Received(address, address, uint256, bytes calldata) external returns (bytes4) {
         if (!reentryAttempted) {
             reentryAttempted = true;
-            try ex.executeOffer{value: 0}(stored, storedSig, storedToken, storedProof) {
+            try ex.executeOffer{value: 0}(stored, storedSig, storedIds, storedProofs) {
                 reentrySucceeded = true;
             } catch (bytes memory err) {
                 reentryError = err;
